@@ -1,5 +1,22 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  CalendarOff,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  Plus,
+  Save,
+  School,
+  Trash2,
+  Wand2,
+  X,
+} from "lucide-react";
 import type {
   BellSlot,
   CalendarEvent,
@@ -19,30 +36,113 @@ interface SchoolTabProps {
   readonly: boolean;
 }
 
+function minutesToTimeStr(totalMinutes: number): string {
+  const clamped = ((totalMinutes % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(clamped / 60)).padStart(2, "0");
+  const mm = String(clamped % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function timeStrToMinutes(hhmm: string): number {
+  const [hh, mm] = hhmm.split(":").map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return 8 * 60 + 30;
+  return hh * 60 + mm;
+}
+
+function generateBellSchedule(
+  count: number,
+  firstStart: string,
+  lessonMin: number,
+  breakMin: number,
+  lunchAfterPeriod: number,
+  lunchMin: number
+): BellSlot[] {
+  const slots: BellSlot[] = [];
+  let cursor = timeStrToMinutes(firstStart);
+  for (let p = 1; p <= count; p += 1) {
+    const startStr = minutesToTimeStr(cursor);
+    const endCursor = cursor + lessonMin;
+    const endStr = minutesToTimeStr(endCursor);
+    slots.push({ period: p, start: startStr, end: endStr });
+    cursor = endCursor + (p === lunchAfterPeriod ? lunchMin : breakMin);
+  }
+  return slots;
+}
+
+function calcDaysInclusive(startIso: string, endIso: string): number {
+  const s = new Date(startIso).getTime();
+  const e = new Date(endIso).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return 1;
+  return Math.round((e - s) / 86400000) + 1;
+}
+
+function getEkdersBadge(effect: CalendarEvent["ekders_effect"]): {
+  label: string;
+  cls: string;
+} {
+  if (effect === "kesilir") {
+    return {
+      label: "Ek Ders Kesilir",
+      cls: "bg-[var(--status-err-bg)] text-[var(--status-err)]",
+    };
+  }
+  if (effect === "odenecek") {
+    return {
+      label: "Tam Ödenir",
+      cls: "bg-[var(--status-ok-bg)] text-[var(--status-ok)]",
+    };
+  }
+  return {
+    label: "Yalnızca Görev Ödenir",
+    cls: "bg-[var(--status-warn-bg)] text-[var(--status-warn)]",
+  };
+}
+
 export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  // Otomatik zil hesaplayıcı parametreleri
+  const [showBellGen, setShowBellGen] = useState(false);
+  const [firstStart, setFirstStart] = useState("08:30");
+  const [lessonMin, setLessonMin] = useState(40);
+  const [breakMin, setBreakMin] = useState(10);
+  const [lunchAfter, setLunchAfter] = useState(5);
+  const [lunchMonThuMin, setLunchMonThuMin] = useState(45);
+  const [lunchFriMin, setLunchFriMin] = useState(60);
+
+  // Tatil formu
+  const [showEventForm, setShowEventForm] = useState(false);
   const [evTitle, setEvTitle] = useState("");
-  const [evType, setEvType] = useState<CalendarEvent["event_type"]>("Resmi Tatil");
+  const [evType, setEvType] =
+    useState<CalendarEvent["event_type"]>("Resmi Tatil");
   const [evStart, setEvStart] = useState("");
   const [evEnd, setEvEnd] = useState("");
-  const [evEffect, setEvEffect] = useState<CalendarEvent["ekders_effect"]>("kesilir");
+  const [evEffect, setEvEffect] =
+    useState<CalendarEvent["ekders_effect"]>("kesilir");
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [s, ev] = await Promise.all([
       getSchoolSettings(termId),
       listCalendarEvents(termId),
     ]);
     setSettings(s);
     setEvents(ev);
-  };
+    setIsDirty(false);
+    if (ev.length === 0) setShowEventForm(true);
+  }, [termId]);
 
   useEffect(() => {
     void loadData();
-  }, [termId]);
+  }, [loadData]);
+
+  const patchSettings = (patch: Partial<SchoolSettings>) => {
+    setSettings((prev) => (prev ? { ...prev, ...patch } : prev));
+    setIsDirty(true);
+  };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,6 +165,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
         legislation_params: settings.legislation_params,
       });
       setSettings(updated);
+      setIsDirty(false);
       setMessage("Okul ve zil saatleri ayarları kaydedildi.");
     } finally {
       setSaving(false);
@@ -80,7 +181,36 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
     if (!settings) return;
     const list = [...settings[dayGroup]];
     list[idx] = { ...list[idx], [field]: value };
-    setSettings({ ...settings, [dayGroup]: list });
+    patchSettings({ [dayGroup]: list });
+  };
+
+  const handleGenerateBells = (target: "mon_thu" | "fri") => {
+    if (!settings) return;
+    const count = Math.max(
+      settings.max_daily_periods,
+      settings.bell_schedule_mon_thu.length,
+      settings.bell_schedule_fri.length
+    );
+    const generated = generateBellSchedule(
+      count,
+      firstStart,
+      lessonMin,
+      breakMin,
+      lunchAfter,
+      target === "mon_thu" ? lunchMonThuMin : lunchFriMin
+    );
+    if (target === "mon_thu") {
+      patchSettings({ bell_schedule_mon_thu: generated });
+    } else {
+      patchSettings({ bell_schedule_fri: generated });
+    }
+  };
+
+  const handleCopyMonThuToFri = () => {
+    if (!settings) return;
+    patchSettings({
+      bell_schedule_fri: settings.bell_schedule_mon_thu.map((s) => ({ ...s })),
+    });
   };
 
   const handleAddEvent = async (e: FormEvent) => {
@@ -97,6 +227,8 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
     setEvTitle("");
     setEvStart("");
     setEvEnd("");
+    setShowEventForm(false);
+    setMessage("Takvim kaydı eklendi.");
     await loadData();
   };
 
@@ -111,29 +243,57 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   return (
     <div className="space-y-6">
       {message && (
-        <div className="px-4 py-2.5 rounded-lg bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-sm">
-          {message}
+        <div className="px-4 py-2.5 rounded-xl border border-emerald-500/20 bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-sm flex items-center justify-between gap-2 poys-fade-in">
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            aria-label="Mesajı kapat"
+            className="p-1 rounded-md hover:bg-black/5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
+      {/* Okul Bilgileri ve Zil Saatleri */}
       <form
         onSubmit={handleSave}
-        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5"
+        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5 shadow-[var(--shadow-xs)]"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-display font-semibold">
-            Okul Bilgileri, Öğretim Şekli ve Zil Saatleri
-          </h2>
-          {!readonly && (
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-sm font-medium hover:bg-[var(--accent-hover)] cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? "Kaydediliyor..." : "Ayarları Kaydet"}</span>
-            </button>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+              <School className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-display font-semibold">
+                Okul Bilgileri, Öğretim Şekli ve Zil Saatleri
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Kurum kimliği, günlük ders sayısı, 102 gece başlangıç saati ve
+                zil programı
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isDirty && !readonly && (
+              <span className="px-2.5 py-1 rounded-full bg-[var(--status-warn-bg)] text-[var(--status-warn)] text-xs font-medium">
+                Kaydedilmemiş değişiklik var
+              </span>
+            )}
+            {!readonly && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-sm font-medium hover:bg-[var(--accent-hover)] cursor-pointer shadow-[var(--shadow-xs)] disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                <span>{saving ? "Kaydediliyor..." : "Ayarları Kaydet"}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -145,9 +305,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               type="text"
               disabled={readonly}
               value={settings.school_name}
-              onChange={(e) =>
-                setSettings({ ...settings, school_name: e.target.value })
-              }
+              onChange={(e) => patchSettings({ school_name: e.target.value })}
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
             />
           </div>
@@ -159,8 +317,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.school_type}
               onChange={(e) =>
-                setSettings({
-                  ...settings,
+                patchSettings({
                   school_type: e.target.value as SchoolSettings["school_type"],
                 })
               }
@@ -180,15 +337,16 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.shift_mode}
               onChange={(e) =>
-                setSettings({
-                  ...settings,
+                patchSettings({
                   shift_mode: e.target.value as SchoolSettings["shift_mode"],
                 })
               }
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
             >
               <option value="Normal">Normal Öğretim</option>
-              <option value="İkili Öğretim">İkili Öğretim (Sabahçı/Öğlenci)</option>
+              <option value="İkili Öğretim">
+                İkili Öğretim (Sabahçı/Öğlenci)
+              </option>
             </select>
           </div>
 
@@ -201,7 +359,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.institution_code}
               onChange={(e) =>
-                setSettings({ ...settings, institution_code: e.target.value })
+                patchSettings({ institution_code: e.target.value })
               }
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
             />
@@ -215,7 +373,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.principal_name}
               onChange={(e) =>
-                setSettings({ ...settings, principal_name: e.target.value })
+                patchSettings({ principal_name: e.target.value })
               }
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
             />
@@ -231,10 +389,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.max_daily_periods}
               onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  max_daily_periods: Number(e.target.value),
-                })
+                patchSettings({ max_daily_periods: Number(e.target.value) })
               }
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
             />
@@ -250,52 +405,218 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
               disabled={readonly}
               value={settings.night_shift_start_period}
               onChange={(e) =>
-                setSettings({
-                  ...settings,
+                patchSettings({
                   night_shift_start_period: Number(e.target.value),
                 })
               }
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
             />
           </div>
+          <div className="md:col-span-4">
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Müdür Yardımcıları (Virgülle ayırın)
+            </label>
+            <input
+              type="text"
+              disabled={readonly}
+              placeholder="Örn: Ali Veli, Ayşe Demir"
+              value={(settings.vice_principal_names ?? []).join(", ")}
+              onChange={(e) =>
+                patchSettings({
+                  vice_principal_names: e.target.value
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                })
+              }
+              className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
+            />
+          </div>
         </div>
 
+        {/* Otomatik Zil Saatleri Oluşturucu */}
+        {!readonly && (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBellGen((prev) => !prev)}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Otomatik Zil Saatleri Hesaplayıcı</span>
+                {showBellGen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyMonThuToFri}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+              >
+                <Copy className="w-3 h-3" />
+                Pzt-Per → Cuma&apos;ya Kopyala
+              </button>
+            </div>
+
+            {showBellGen && (
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end pt-1 poys-fade-in">
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    İlk Ders
+                  </label>
+                  <input
+                    type="time"
+                    value={firstStart}
+                    onChange={(e) => setFirstStart(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    Ders (dk)
+                  </label>
+                  <input
+                    type="number"
+                    min={20}
+                    max={60}
+                    value={lessonMin}
+                    onChange={(e) => setLessonMin(Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    Teneffüs (dk)
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={30}
+                    value={breakMin}
+                    onChange={(e) => setBreakMin(Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    Öğle (kaçıncı ders)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={lunchAfter}
+                    onChange={(e) => setLunchAfter(Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    Öğle Pzt-Per (dk)
+                  </label>
+                  <input
+                    type="number"
+                    min={15}
+                    max={120}
+                    value={lunchMonThuMin}
+                    onChange={(e) => setLunchMonThuMin(Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                    Öğle Cuma (dk)
+                  </label>
+                  <input
+                    type="number"
+                    min={15}
+                    max={120}
+                    value={lunchFriMin}
+                    onChange={(e) => setLunchFriMin(Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-6 flex flex-wrap gap-2 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateBells("mon_thu")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:bg-[var(--accent-hover)] cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    Pzt-Per Oluştur
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateBells("fri")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:bg-[var(--accent-hover)] cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    Cuma Oluştur
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Zil Saatleri: Pzt-Per ve Cuma ayrı */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
           <div className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
               Pazartesi – Perşembe Zil Saatleri
             </h3>
-            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-lg divide-y divide-[var(--border-subtle)]">
+            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-xl divide-y divide-[var(--border-subtle)]">
               {settings.bell_schedule_mon_thu
                 .slice(0, settings.max_daily_periods)
                 .map((slot, i) => (
                   <div
                     key={slot.period}
-                    className="flex items-center gap-3 px-3 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-surface-muted)]/40"
                   >
-                    <span className="w-16 font-medium tabular-nums">
-                      {slot.period}. Ders
-                    </span>
-                    <input
-                      type="time"
-                      disabled={readonly}
-                      value={slot.start}
-                      onChange={(e) =>
-                        updateBell("bell_schedule_mon_thu", i, "start", e.target.value)
-                      }
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                    />
-                    <span>–</span>
-                    <input
-                      type="time"
-                      disabled={readonly}
-                      value={slot.end}
-                      onChange={(e) =>
-                        updateBell("bell_schedule_mon_thu", i, "end", e.target.value)
-                      }
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                    />
+                    <div className="flex items-center gap-2">
+                      <span className="w-14 font-medium tabular-nums">
+                        {slot.period}. Ders
+                      </span>
+                      {slot.period >= settings.night_shift_start_period && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
+                          102 Gece
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="time"
+                        disabled={readonly}
+                        value={slot.start}
+                        onChange={(e) =>
+                          updateBell(
+                            "bell_schedule_mon_thu",
+                            i,
+                            "start",
+                            e.target.value
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                      />
+                      <span>–</span>
+                      <input
+                        type="time"
+                        disabled={readonly}
+                        value={slot.end}
+                        onChange={(e) =>
+                          updateBell(
+                            "bell_schedule_mon_thu",
+                            i,
+                            "end",
+                            e.target.value
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                      />
+                    </div>
                   </div>
                 ))}
             </div>
@@ -305,36 +626,55 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
               Cuma Günü Zil Saatleri (Öğle Arası Farklı)
             </h3>
-            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-lg divide-y divide-[var(--border-subtle)]">
+            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-xl divide-y divide-[var(--border-subtle)]">
               {settings.bell_schedule_fri
                 .slice(0, settings.max_daily_periods)
                 .map((slot, i) => (
                   <div
                     key={slot.period}
-                    className="flex items-center gap-3 px-3 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-surface-muted)]/40"
                   >
-                    <span className="w-16 font-medium tabular-nums">
-                      {slot.period}. Ders
-                    </span>
-                    <input
-                      type="time"
-                      disabled={readonly}
-                      value={slot.start}
-                      onChange={(e) =>
-                        updateBell("bell_schedule_fri", i, "start", e.target.value)
-                      }
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                    />
-                    <span>–</span>
-                    <input
-                      type="time"
-                      disabled={readonly}
-                      value={slot.end}
-                      onChange={(e) =>
-                        updateBell("bell_schedule_fri", i, "end", e.target.value)
-                      }
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                    />
+                    <div className="flex items-center gap-2">
+                      <span className="w-14 font-medium tabular-nums">
+                        {slot.period}. Ders
+                      </span>
+                      {slot.period >= settings.night_shift_start_period && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
+                          102 Gece
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="time"
+                        disabled={readonly}
+                        value={slot.start}
+                        onChange={(e) =>
+                          updateBell(
+                            "bell_schedule_fri",
+                            i,
+                            "start",
+                            e.target.value
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                      />
+                      <span>–</span>
+                      <input
+                        type="time"
+                        disabled={readonly}
+                        value={slot.end}
+                        onChange={(e) =>
+                          updateBell(
+                            "bell_schedule_fri",
+                            i,
+                            "end",
+                            e.target.value
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                      />
+                    </div>
                   </div>
                 ))}
             </div>
@@ -343,133 +683,204 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
       </form>
 
       {/* Resmi Tatil ve İş Takvimi */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-        <h2 className="text-base font-display font-semibold">
-          Resmi Tatil, Ara Tatil ve Kar Tatili Takvimi
-        </h2>
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] overflow-hidden">
+        <div className="p-5 border-b border-[var(--border-subtle)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                <CalendarOff className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-display font-semibold">
+                    Resmi Tatil, Ara Tatil ve Kar Tatili Takvimi
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] tabular-nums">
+                    {events.length} Kayıt
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Tatil günlerinin ek ders hesaplamasına etkisini tanımlayın.
+                </p>
+              </div>
+            </div>
 
-        {!readonly && (
-          <form
-            onSubmit={handleAddEvent}
-            className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
-          >
-            <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                Açıklama
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Örn: 23 Nisan"
-                value={evTitle}
-                onChange={(e) => setEvTitle(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                Tür
-              </label>
-              <select
-                value={evType}
-                onChange={(e) =>
-                  setEvType(e.target.value as CalendarEvent["event_type"])
-                }
-                className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
-              >
-                <option value="Resmi Tatil">Resmi Tatil</option>
-                <option value="Ara Tatil">Ara Tatil</option>
-                <option value="Kar Tatili">Kar Tatili</option>
-                <option value="İdari İzin">İdari İzin</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                Başlangıç
-              </label>
-              <input
-                type="date"
-                required
-                value={evStart}
-                onChange={(e) => setEvStart(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                Bitiş
-              </label>
-              <input
-                type="date"
-                required
-                value={evEnd}
-                onChange={(e) => setEvEnd(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
-              />
-            </div>
-            <div className="flex gap-2">
-              <select
-                value={evEffect}
-                onChange={(e) =>
-                  setEvEffect(e.target.value as CalendarEvent["ekders_effect"])
-                }
-                className="flex-1 px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
-              >
-                <option value="kesilir">Ek Ders Kesilir</option>
-                <option value="odenecek">Tam Ödenir</option>
-                <option value="sadece_gorev">Yalnızca Görev Ödenir</option>
-              </select>
+            {!readonly && (
               <button
-                type="submit"
-                className="px-3 py-2 rounded-lg bg-[var(--accent)] text-white text-sm cursor-pointer"
-                aria-label="Takvim ekle"
+                type="button"
+                onClick={() => setShowEventForm((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  showEventForm
+                    ? "bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
+                    : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-[var(--shadow-xs)]"
+                }`}
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3.5 h-3.5" />
+                <span>Yeni Tatil / İzin Günü</span>
+                {showEventForm ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
               </button>
-            </div>
-          </form>
-        )}
+            )}
+          </div>
 
-        <table className="w-full text-sm text-left border-collapse">
-          <thead>
-            <tr className="border-b border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
-              <th className="py-2 pr-4">Başlık</th>
-              <th className="py-2 pr-4">Tür</th>
-              <th className="py-2 pr-4">Tarih</th>
-              <th className="py-2 pr-4">Ek Ders Etkisi</th>
-              <th className="py-2 text-right">İşlem</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((ev) => (
-              <tr
-                key={ev.id}
-                className="border-b border-[var(--border-subtle)] last:border-0"
-              >
-                <td className="py-2 pr-4 font-medium">{ev.title}</td>
-                <td className="py-2 pr-4 text-xs">{ev.event_type}</td>
-                <td className="py-2 pr-4 tabular-nums text-xs text-[var(--text-secondary)]">
-                  {formatDateTr(ev.start_date)} – {formatDateTr(ev.end_date)}
-                </td>
-                <td className="py-2 pr-4 text-xs">{ev.ekders_effect}</td>
-                <td className="py-2 text-right">
-                  {!readonly && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await deleteCalendarEvent(ev.id);
-                        await loadData();
-                      }}
-                      className="p-1 text-[var(--status-err)] hover:opacity-80 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </td>
+          {!readonly && showEventForm && (
+            <form
+              onSubmit={handleAddEvent}
+              className="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] grid grid-cols-1 md:grid-cols-5 gap-3 items-end poys-fade-in"
+            >
+              <div>
+                <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                  Açıklama
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Örn: 23 Nisan"
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                  Tür
+                </label>
+                <select
+                  value={evType}
+                  onChange={(e) =>
+                    setEvType(e.target.value as CalendarEvent["event_type"])
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm"
+                >
+                  <option value="Resmi Tatil">Resmi Tatil</option>
+                  <option value="Ara Tatil">Ara Tatil</option>
+                  <option value="Kar Tatili">Kar Tatili</option>
+                  <option value="İdari İzin">İdari İzin</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                  Başlangıç
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={evStart}
+                  onChange={(e) => setEvStart(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                  Bitiş
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={evEnd}
+                  onChange={(e) => setEvEnd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm tabular-nums"
+                />
+              </div>
+              <div className="flex gap-2">
+                <select
+                  value={evEffect}
+                  onChange={(e) =>
+                    setEvEffect(e.target.value as CalendarEvent["ekders_effect"])
+                  }
+                  className="flex-1 px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+                >
+                  <option value="kesilir">Ek Ders Kesilir</option>
+                  <option value="odenecek">Tam Ödenir</option>
+                  <option value="sadece_gorev">Yalnızca Görev Ödenir</option>
+                </select>
+                <button
+                  type="submit"
+                  className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm cursor-pointer"
+                  aria-label="Takvim ekle"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <div className="overflow-x-auto max-h-[38vh] overflow-y-auto">
+          <table className="w-full text-sm text-left border-collapse">
+            <thead className="sticky top-0 z-10 bg-[var(--bg-surface-muted)] border-b border-[var(--border-subtle)]">
+              <tr className="text-xs text-[var(--text-secondary)]">
+                <th className="py-2.5 pl-5 pr-4 font-semibold">Başlık</th>
+                <th className="py-2.5 px-4 font-semibold">Tür</th>
+                <th className="py-2.5 px-4 font-semibold">Tarih</th>
+                <th className="py-2.5 px-4 font-semibold">Ek Ders Etkisi</th>
+                <th className="py-2.5 pl-4 pr-5 text-right font-semibold">
+                  İşlem
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {events.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="py-8 text-center text-xs text-[var(--text-secondary)]"
+                  >
+                    Henüz resmi tatil veya izin günü tanımlanmamış.
+                  </td>
+                </tr>
+              ) : (
+                events.map((ev) => {
+                  const badge = getEkdersBadge(ev.ekders_effect);
+                  const days = calcDaysInclusive(ev.start_date, ev.end_date);
+                  return (
+                    <tr
+                      key={ev.id}
+                      className="hover:bg-[var(--bg-surface-muted)]/60 transition-colors"
+                    >
+                      <td className="py-2.5 pl-5 pr-4 font-medium">
+                        {ev.title}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs">{ev.event_type}</td>
+                      <td className="py-2.5 px-4 tabular-nums text-xs text-[var(--text-secondary)]">
+                        {formatDateTr(ev.start_date)} –{" "}
+                        {formatDateTr(ev.end_date)}
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] text-[10px] font-semibold">
+                          {days} gün
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-xs">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-medium ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pl-4 pr-5 text-right">
+                        {!readonly && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteCalendarEvent(ev.id);
+                              await loadData();
+                            }}
+                            aria-label={`${ev.title} kaydını sil`}
+                            className="p-1.5 rounded-lg text-[var(--status-err)] hover:bg-[var(--status-err-bg)] cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );
