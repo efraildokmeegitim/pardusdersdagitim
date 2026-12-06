@@ -131,18 +131,34 @@ export function CommandPalette({
                     Öğretmenler (Ders Programını Aç)
                   </div>
                   {results!.teachers.map((t) => (
-                    <button
+                    <div
                       key={`t-${t.id}`}
-                      type="button"
-                      onClick={() => {
-                        onJumpToTimetable("teacher", t.id);
-                        onClose();
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-[var(--bg-app)] text-sm text-left cursor-pointer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-app)]"
                     >
-                      <span className="font-medium">{t.full_name}</span>
-                      <span className="text-xs text-[var(--text-secondary)]">{t.branch}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onJumpToTimetable("teacher", t.id);
+                          onClose();
+                        }}
+                        className="flex-1 flex items-center justify-between text-sm text-left cursor-pointer min-w-0"
+                      >
+                        <span className="font-medium truncate">{t.full_name}</span>
+                        <span className="text-xs text-[var(--text-secondary)] shrink-0 ml-2">
+                          {t.branch}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigate("definitions");
+                          onClose();
+                        }}
+                        className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer shrink-0"
+                      >
+                        Tanımlamalar
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -154,20 +170,34 @@ export function CommandPalette({
                     Sınıflar / Şubeler (Ders Programını Aç)
                   </div>
                   {results!.classes.map((c) => (
-                    <button
+                    <div
                       key={`c-${c.id}`}
-                      type="button"
-                      onClick={() => {
-                        onJumpToTimetable("class", c.id);
-                        onClose();
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-[var(--bg-app)] text-sm text-left cursor-pointer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-app)]"
                     >
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-xs text-[var(--text-secondary)]">
-                        {c.building} • {c.grade_level}. Sınıf
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onJumpToTimetable("class", c.id);
+                          onClose();
+                        }}
+                        className="flex-1 flex items-center justify-between text-sm text-left cursor-pointer min-w-0"
+                      >
+                        <span className="font-medium truncate">{c.name}</span>
+                        <span className="text-xs text-[var(--text-secondary)] shrink-0 ml-2">
+                          {c.building} • {c.grade_level}. Sınıf
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigate("definitions");
+                          onClose();
+                        }}
+                        className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer shrink-0"
+                      >
+                        Tanımlamalar
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -244,6 +274,29 @@ export function CommandPalette({
               )}
             </>
           )}
+        </div>
+
+        <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-app)]/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+          <div className="flex items-center gap-3">
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] font-mono">
+                Ctrl+K
+              </kbd>{" "}
+              Hızlı Ara
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] font-mono">
+                Alt+←/→
+              </kbd>{" "}
+              Önceki / Sonraki
+            </span>
+          </div>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] font-mono">
+              Esc
+            </kbd>{" "}
+            Kapat
+          </span>
         </div>
       </div>
     </div>

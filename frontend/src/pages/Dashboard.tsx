@@ -223,9 +223,82 @@ export function Dashboard({
         </section>
       )}
 
-      {/* Hızlı İşlemler + Akıllı Okul Denetimi + Anlık Boş Öğretmen Bulucu */}
+      {/* Hızlı İşlemler + Dönem Hazırlık Adımları + Akıllı Okul Denetimi */}
       {selectedTerm && (
         <>
+          {summary && (
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-xs)]">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <span className="text-xs font-display font-semibold text-[var(--text-primary)]">
+                  Dönem Hazırlık Adımları
+                </span>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  Eksik adımlara tıklayarak doğrudan ilgili ekrana geçebilirsiniz.
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                {(
+                  [
+                    {
+                      label: "Dönem & Sürüm",
+                      done: summary.program_versions > 0,
+                      action: onGoDefinitions,
+                    },
+                    {
+                      label: "Öğretmenler",
+                      done: summary.teachers_active > 0,
+                      action: onGoDefinitions,
+                    },
+                    {
+                      label: "Sınıflar & Dersler",
+                      done: summary.classes > 0 && summary.subjects > 0,
+                      action: onGoDefinitions,
+                    },
+                    {
+                      label: "Ders Atamaları",
+                      done: summary.assignments > 0,
+                      action: onGoDefinitions,
+                    },
+                    {
+                      label: "Ders Dağıtım",
+                      done: summary.assignments > 0 && Boolean(activeVersion),
+                      action: () => onNavigate("timetable"),
+                      isTarget: true,
+                    },
+                  ] as {
+                    label: string;
+                    done: boolean;
+                    action: () => void;
+                    isTarget?: boolean;
+                  }[]
+                ).map((step, idx) => (
+                  <button
+                    key={step.label}
+                    type="button"
+                    onClick={step.action}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                      step.done
+                        ? "border-emerald-500/25 bg-[var(--status-ok-bg)]/60 text-[var(--status-ok)] hover:bg-[var(--status-ok-bg)]"
+                        : "border-amber-500/30 bg-[var(--status-warn-bg)]/60 text-[var(--status-warn)] hover:bg-[var(--status-warn-bg)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span className="tabular-nums opacity-75">
+                        {idx + 1}.
+                      </span>
+                      <span className="truncate">{step.label}</span>
+                    </span>
+                    {step.done ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="flex flex-wrap gap-2">
             {(
               [

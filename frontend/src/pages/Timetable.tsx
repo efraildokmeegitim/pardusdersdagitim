@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
   Download,
   GitCompare,
   Lock,
@@ -48,6 +51,26 @@ interface TimetableProps {
   initialTarget?: { viewMode: ViewMode; entityId: number } | null;
 }
 
+const SUBJECT_PALETTES = [
+  "border-l-blue-500 bg-blue-50/80 dark:bg-blue-950/35",
+  "border-l-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/35",
+  "border-l-amber-500 bg-amber-50/80 dark:bg-amber-950/35",
+  "border-l-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/35",
+  "border-l-rose-500 bg-rose-50/80 dark:bg-rose-950/35",
+  "border-l-teal-500 bg-teal-50/80 dark:bg-teal-950/35",
+  "border-l-orange-500 bg-orange-50/80 dark:bg-orange-950/35",
+  "border-l-sky-500 bg-sky-50/80 dark:bg-sky-950/35",
+];
+
+function getSubjectCardClass(subjectName: string): string {
+  let hash = 0;
+  for (let i = 0; i < subjectName.length; i += 1) {
+    hash = (hash * 31 + subjectName.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % SUBJECT_PALETTES.length;
+  return SUBJECT_PALETTES[idx];
+}
+
 export function Timetable({
   selectedTerm,
   versions,
@@ -79,6 +102,10 @@ export function Timetable({
     period: number;
   } | null>(null);
   const [liveIssues, setLiveIssues] = useState<PreflightIssue[]>([]);
+
+  // Yan Yana Öğretmen Programı (Split View)
+  const [splitTeacherOpen, setSplitTeacherOpen] = useState(false);
+  const [splitTeacherId, setSplitTeacherId] = useState<number | null>(null);
 
   // Sürüm kıyaslama
   const [compareOpen, setCompareOpen] = useState(false);
@@ -136,8 +163,69 @@ export function Timetable({
     }
   }, [viewMode, classes, teachers, rooms, initialTarget, selectedEntityId]);
 
+  useEffect(() => {
+    if (teachers.length > 0 && !teachers.some((t) => t.id === splitTeacherId)) {
+      const firstActive = teachers.find((t) => t.is_active) ?? teachers[0];
+      setSplitTeacherId(firstActive.id);
+    }
+  }, [teachers, splitTeacherId]);
+
   const maxPeriods = settings?.max_daily_periods ?? 12;
   const readonly = selectedTerm?.is_readonly ?? false;
+
+  const activeEntityIds = useMemo(() => {
+    const q = entitySearch.trim().toLocaleLowerCase("tr");
+    if (viewMode === "class") {
+      return classes
+        .filter((c) => !q || c.name.toLocaleLowerCase("tr").includes(q))
+        .map((c) => c.id);
+    }
+    if (viewMode === "teacher") {
+      return teachers
+        .filter(
+          (t) =>
+            !q ||
+            t.full_name.toLocaleLowerCase("tr").includes(q) ||
+            t.branch.toLocaleLowerCase("tr").includes(q)
+        )
+        .map((t) => t.id);
+    }
+    return rooms
+      .filter((r) => !q || r.name.toLocaleLowerCase("tr").includes(q))
+      .map((r) => r.id);
+  }, [viewMode, classes, teachers, rooms, entitySearch]);
+
+  const currentEntityIdx = selectedEntityId
+    ? activeEntityIds.indexOf(selectedEntityId)
+    : -1;
+  const prevEntityId =
+    currentEntityIdx > 0 ? activeEntityIds[currentEntityIdx - 1] : null;
+  const nextEntityId =
+    currentEntityIdx >= 0 && currentEntityIdx < activeEntityIds.length - 1
+      ? activeEntityIds[currentEntityIdx + 1]
+      : null;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isField =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isField) return;
+      if (e.altKey && e.key === "ArrowLeft" && prevEntityId !== null) {
+        e.preventDefault();
+        setSelectedEntityId(prevEntityId);
+      } else if (e.altKey && e.key === "ArrowRight" && nextEntityId !== null) {
+        e.preventDefault();
+        setSelectedEntityId(nextEntityId);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [prevEntityId, nextEntityId]);
 
   const filteredSlots = useMemo(() => {
     if (!selectedEntityId) return [];
@@ -169,6 +257,79 @@ export function Timetable({
     viewMode === "class"
       ? classes.find((c) => c.id === selectedEntityId) ?? null
       : null;
+
+  // Split View öğretmen verisi
+  const splitTeacherObj = useMemo(
+    () => teachers.find((t) => t.id === splitTeacherId) ?? null,
+    [teachers, splitTeacherId]
+  );
+
+  const splitTeacherGrid = useMemo(() => {
+    const map = new Map<string, TimetableSlotDetail[]>();
+    if (!splitTeacherId) return map;
+    for (const s of slots) {
+      if (s.teachers.some((t) => t.teacher_id === splitTeacherId)) {
+        const key = `${s.day}-${s.period}`;
+        const arr = map.get(key) ?? [];
+        arr.push(s);
+        map.set(key, arr);
+      }
+    }
+    return map;
+  }, [slots, splitTeacherId]);
+
+  // Sürükleme sırasında tüm matris hücreleri için hızlı yerel uygunluk analizi
+  const getCellDragHint = useCallback(
+    (day: number, period: number, isIbe: boolean, outOfLimit: boolean) => {
+      if (!draggedSlot) return null;
+      if (draggedSlot.day === day && draggedSlot.period === period) {
+        return { ok: true, reason: "Mevcut konum" };
+      }
+      if (isIbe || outOfLimit) {
+        return { ok: false, reason: "Sınıf kapalı / İBE saati" };
+      }
+      const draggedTeacherIds = new Set(
+        draggedSlot.teachers.map((t) => t.teacher_id)
+      );
+      const draggedRoomIds = new Set(
+        draggedSlot.teachers
+          .map((t) => t.room_id)
+          .filter((id): id is number => id !== null)
+      );
+
+      for (const tid of draggedTeacherIds) {
+        const tObj = teachers.find((t) => t.id === tid);
+        const closed = tObj?.closed_slots?.[String(day)] ?? [];
+        if (closed.includes(period)) {
+          return {
+            ok: false,
+            reason: `${tObj?.full_name ?? "Öğretmen"} bu saatte kapalı`,
+          };
+        }
+      }
+
+      for (const s of slots) {
+        if (s.id === draggedSlot.id) continue;
+        if (s.day !== day || s.period !== period) continue;
+        for (const st of s.teachers) {
+          if (draggedTeacherIds.has(st.teacher_id)) {
+            return {
+              ok: false,
+              reason: `${st.teacher_name} bu saatte ${s.class_name} dersinde`,
+            };
+          }
+          if (st.room_id && draggedRoomIds.has(st.room_id)) {
+            return {
+              ok: false,
+              reason: `${st.room_name ?? "Atölye"} bu saatte dolu`,
+            };
+          }
+        }
+      }
+      return { ok: true, reason: "Taşımaya uygun" };
+    },
+    [draggedSlot, teachers, slots]
+  );
 
   const handlePreflight = async () => {
     if (!selectedTerm || !selectedVersion) return;
@@ -445,15 +606,14 @@ export function Timetable({
         </section>
       )}
 
-      {/* Ön Kontrol / Çözüm Sonuç Bandı */}
       {banner && (
         <div
-          className={`px-4 py-2.5 rounded-lg text-sm flex items-center gap-2 ${
+          className={`px-4 py-3 rounded-xl border text-sm flex items-center gap-2 ${
             banner.type === "ok"
-              ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)]"
+              ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)] border-emerald-500/20"
               : banner.type === "warn"
-                ? "bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
-                : "bg-[var(--status-err-bg)] text-[var(--status-err)]"
+                ? "bg-[var(--status-warn-bg)] text-[var(--status-warn)] border-amber-500/20"
+                : "bg-[var(--status-err-bg)] text-[var(--status-err)] border-rose-500/20"
           }`}
         >
           {banner.type === "ok" ? (
@@ -485,7 +645,7 @@ export function Timetable({
       {/* Canlı Çakışma Uyarıcısı (Sürükleme Sırasında) */}
       {draggedSlot && hoverTarget && (
         <div
-          className={`px-4 py-2.5 rounded-lg border text-xs flex flex-col gap-1 ${
+          className={`px-4 py-2.5 rounded-xl border text-xs flex flex-col gap-1 poys-fade-in ${
             liveHasErr
               ? "bg-[var(--status-err-bg)] text-[var(--status-err)] border-rose-500/30"
               : liveIssues.length > 0
@@ -505,238 +665,435 @@ export function Timetable({
         </div>
       )}
 
-      {/* Görünüm Seçici */}
-      <div className="flex flex-wrap items-center gap-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3">
-        <div className="flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-xs">
-          {(
-            [
-              { key: "class", label: "Sınıf Görünümü" },
-              { key: "teacher", label: "Öğretmen Görünümü" },
-              { key: "room", label: "Atölye / Derslik" },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              onClick={() => setViewMode(m.key)}
-              className={`px-3 py-1.5 font-medium cursor-pointer ${
-                viewMode === m.key
-                  ? "bg-[var(--accent)] text-white"
-                  : "bg-[var(--bg-app)] text-[var(--text-secondary)]"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
+      {/* Görünüm Seçici + Önceki/Sonraki Geçiş + Split View */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 shadow-[var(--shadow-xs)]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex rounded-lg border border-[var(--border-subtle)] overflow-hidden text-xs">
+            {(
+              [
+                { key: "class", label: "Sınıf Görünümü" },
+                { key: "teacher", label: "Öğretmen Görünümü" },
+                { key: "room", label: "Atölye / Derslik" },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setViewMode(m.key)}
+                className={`px-3 py-1.5 font-medium cursor-pointer transition-colors ${
+                  viewMode === m.key
+                    ? "bg-[var(--accent)] text-white"
+                    : "bg-[var(--bg-app)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={entitySearch}
+            onChange={(e) => {
+              const q = e.target.value;
+              setEntitySearch(q);
+              const nq = q.trim().toLocaleLowerCase("tr");
+              if (!nq) return;
+              if (viewMode === "class") {
+                const hit = classes.find((c) =>
+                  c.name.toLocaleLowerCase("tr").includes(nq)
+                );
+                if (hit) setSelectedEntityId(hit.id);
+              } else if (viewMode === "teacher") {
+                const hit = teachers.find(
+                  (t) =>
+                    t.full_name.toLocaleLowerCase("tr").includes(nq) ||
+                    t.branch.toLocaleLowerCase("tr").includes(nq)
+                );
+                if (hit) setSelectedEntityId(hit.id);
+              } else {
+                const hit = rooms.find((r) =>
+                  r.name.toLocaleLowerCase("tr").includes(nq)
+                );
+                if (hit) setSelectedEntityId(hit.id);
+              }
+            }}
+            placeholder={
+              viewMode === "class"
+                ? "Şube ara..."
+                : viewMode === "teacher"
+                  ? "Öğretmen veya branş ara..."
+                  : "Derslik / atölye ara..."
+            }
+            className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs w-44"
+          />
+
+          <select
+            value={selectedEntityId ?? ""}
+            onChange={(e) => setSelectedEntityId(Number(e.target.value))}
+            className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium min-w-[210px]"
+          >
+            {viewMode === "class" &&
+              classes
+                .filter(
+                  (c) =>
+                    !entitySearch.trim() ||
+                    c.name
+                      .toLocaleLowerCase("tr")
+                      .includes(entitySearch.trim().toLocaleLowerCase("tr"))
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.building || "Ana Bina"})
+                  </option>
+                ))}
+            {viewMode === "teacher" &&
+              teachers
+                .filter((t) => {
+                  const nq = entitySearch.trim().toLocaleLowerCase("tr");
+                  return (
+                    !nq ||
+                    t.full_name.toLocaleLowerCase("tr").includes(nq) ||
+                    t.branch.toLocaleLowerCase("tr").includes(nq)
+                  );
+                })
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.full_name} ({t.branch})
+                  </option>
+                ))}
+            {viewMode === "room" &&
+              rooms
+                .filter(
+                  (r) =>
+                    !entitySearch.trim() ||
+                    r.name
+                      .toLocaleLowerCase("tr")
+                      .includes(entitySearch.trim().toLocaleLowerCase("tr"))
+                )
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.room_type})
+                  </option>
+                ))}
+          </select>
         </div>
 
-        <input
-          type="text"
-          value={entitySearch}
-          onChange={(e) => {
-            const q = e.target.value;
-            setEntitySearch(q);
-            const nq = q.trim().toLocaleLowerCase("tr");
-            if (!nq) return;
-            if (viewMode === "class") {
-              const hit = classes.find((c) => c.name.toLocaleLowerCase("tr").includes(nq));
-              if (hit) setSelectedEntityId(hit.id);
-            } else if (viewMode === "teacher") {
-              const hit = teachers.find(
-                (t) =>
-                  t.full_name.toLocaleLowerCase("tr").includes(nq) ||
-                  t.branch.toLocaleLowerCase("tr").includes(nq)
-              );
-              if (hit) setSelectedEntityId(hit.id);
-            } else {
-              const hit = rooms.find((r) => r.name.toLocaleLowerCase("tr").includes(nq));
-              if (hit) setSelectedEntityId(hit.id);
-            }
-          }}
-          placeholder={
-            viewMode === "class"
-              ? "Şube ara..."
-              : viewMode === "teacher"
-                ? "Öğretmen veya branş ara..."
-                : "Derslik / atölye ara..."
-          }
-          className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs w-48"
-        />
+        <div className="flex items-center gap-2">
+          {activeEntityIds.length > 1 && currentEntityIdx >= 0 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={prevEntityId === null}
+                onClick={() =>
+                  prevEntityId !== null && setSelectedEntityId(prevEntityId)
+                }
+                title="Önceki (Alt + Sol Ok)"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Önceki
+              </button>
+              <span className="px-2 text-xs text-[var(--text-secondary)] tabular-nums font-medium">
+                {currentEntityIdx + 1} / {activeEntityIds.length}
+              </span>
+              <button
+                type="button"
+                disabled={nextEntityId === null}
+                onClick={() =>
+                  nextEntityId !== null && setSelectedEntityId(nextEntityId)
+                }
+                title="Sonraki (Alt + Sağ Ok)"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-40 cursor-pointer"
+              >
+                Sonraki
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-        <select
-          value={selectedEntityId ?? ""}
-          onChange={(e) => setSelectedEntityId(Number(e.target.value))}
-          className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium min-w-[220px]"
-        >
-          {viewMode === "class" &&
-            classes
-              .filter((c) =>
-                !entitySearch.trim() ||
-                c.name.toLocaleLowerCase("tr").includes(entitySearch.trim().toLocaleLowerCase("tr"))
-              )
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.building || "Ana Bina"})
-                </option>
-              ))}
-          {viewMode === "teacher" &&
-            teachers
-              .filter((t) => {
-                const nq = entitySearch.trim().toLocaleLowerCase("tr");
-                return (
-                  !nq ||
-                  t.full_name.toLocaleLowerCase("tr").includes(nq) ||
-                  t.branch.toLocaleLowerCase("tr").includes(nq)
-                );
-              })
-              .map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.full_name} ({t.branch})
-              </option>
-            ))}
-          {viewMode === "room" &&
-            rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} ({r.room_type})
-              </option>
-            ))}
-        </select>
+          {viewMode === "class" && (
+            <button
+              type="button"
+              onClick={() => setSplitTeacherOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                splitTeacherOpen
+                  ? "bg-[var(--accent)] text-white"
+                  : "border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              Yan Yana Öğretmen
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Haftalık Ders Programı Matrisi */}
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <table className="w-full text-xs border-collapse min-w-[760px]">
-          <thead>
-            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
-              <th className="p-2.5 text-left w-16 font-semibold">Saat</th>
-              {WEEKDAYS_TR.map((d) => (
-                <th key={d.index} className="p-2.5 text-left font-semibold">
-                  {d.label}
-                  {selectedClassObj?.ibe_days.includes(d.index) && (
-                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-[var(--status-warn)] text-[10px]">
-                      İBE / Staj
-                    </span>
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: maxPeriods }, (_, i) => i + 1).map(
-              (period) => (
-                <tr
-                  key={period}
-                  className="border-b border-[var(--border-subtle)] last:border-0"
-                >
-                  <td className="p-2.5 font-semibold tabular-nums text-[var(--text-secondary)] bg-[var(--bg-app)]/50">
-                    {period}. Ders
-                  </td>
-                  {WEEKDAYS_TR.map((day) => {
-                    const cellSlots =
-                      slotGrid.get(`${day.index}-${period}`) ?? [];
-                    const isIbe =
-                      selectedClassObj?.ibe_days.includes(day.index) ?? false;
-                    const dayLimit =
-                      selectedClassObj?.daily_hours_matrix[
-                        String(day.index)
-                      ] ?? maxPeriods;
-                    const outOfClassLimit =
-                      selectedClassObj !== null && period > dayLimit;
-                    const isHovered =
-                      hoverTarget?.day === day.index &&
-                      hoverTarget?.period === period;
+      {/* Ana Matris (+ Opsiyonel Yan Yana Öğretmen Paneli) */}
+      <div
+        className={`grid grid-cols-1 gap-5 ${
+          viewMode === "class" && splitTeacherOpen ? "lg:grid-cols-12" : ""
+        }`}
+      >
+        {/* Haftalık Ders Programı Matrisi */}
+        <div
+          className={`${
+            viewMode === "class" && splitTeacherOpen ? "lg:col-span-7" : ""
+          } overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]`}
+        >
+          <table className="w-full text-xs border-collapse min-w-[680px]">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
+                <th className="p-2.5 text-left w-16 font-semibold">Saat</th>
+                {WEEKDAYS_TR.map((d) => (
+                  <th key={d.index} className="p-2.5 text-left font-semibold">
+                    {d.label}
+                    {selectedClassObj?.ibe_days.includes(d.index) && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-[var(--status-warn)] text-[10px]">
+                        İBE / Staj
+                      </span>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: maxPeriods }, (_, i) => i + 1).map(
+                (period) => (
+                  <tr
+                    key={period}
+                    className="border-b border-[var(--border-subtle)] last:border-0"
+                  >
+                    <td className="p-2.5 font-semibold tabular-nums text-[var(--text-secondary)] bg-[var(--bg-app)]/50">
+                      {period}. Ders
+                    </td>
+                    {WEEKDAYS_TR.map((day) => {
+                      const cellSlots =
+                        slotGrid.get(`${day.index}-${period}`) ?? [];
+                      const isIbe =
+                        selectedClassObj?.ibe_days.includes(day.index) ?? false;
+                      const dayLimit =
+                        selectedClassObj?.daily_hours_matrix[
+                          String(day.index)
+                        ] ?? maxPeriods;
+                      const outOfClassLimit =
+                        selectedClassObj !== null && period > dayLimit;
+                      const isHovered =
+                        hoverTarget?.day === day.index &&
+                        hoverTarget?.period === period;
+                      const dragHint = getCellDragHint(
+                        day.index,
+                        period,
+                        isIbe,
+                        outOfClassLimit
+                      );
 
-                    return (
-                      <td
-                        key={day.index}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          void handleDragEnterCell(day.index, period);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          void handleDropCell(day.index, period);
-                        }}
-                        className={`p-1.5 align-top border-l border-[var(--border-subtle)] h-16 transition-colors ${
-                          isIbe || outOfClassLimit
-                            ? "bg-[var(--bg-surface-muted)]/60"
-                            : ""
-                        } ${
-                          isHovered
-                            ? liveHasErr
-                              ? "ring-2 ring-inset ring-rose-500 bg-[var(--status-err-bg)]"
-                              : "ring-2 ring-inset ring-emerald-500 bg-[var(--status-ok-bg)]"
-                            : ""
-                        }`}
-                      >
-                        {cellSlots.map((slot) => (
-                          <div
-                            key={slot.id}
-                            draggable={!readonly && !slot.is_locked}
-                            onDragStart={() => setDraggedSlot(slot)}
-                            onDragEnd={() => {
-                              setDraggedSlot(null);
-                              setHoverTarget(null);
-                              setLiveIssues([]);
-                            }}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              void handleToggleLock(slot);
-                            }}
-                            className={`rounded-lg p-1.5 border text-[11px] leading-tight space-y-0.5 ${
-                              slot.is_locked
-                                ? "border-amber-500/50 bg-[var(--status-warn-bg)]"
-                                : "border-[var(--border-subtle)] bg-[var(--accent-soft)]"
-                            } ${!readonly && !slot.is_locked ? "cursor-grab active:cursor-grabbing" : ""}`}
-                          >
-                            <div className="flex items-center justify-between gap-1 font-semibold text-[var(--text-primary)]">
-                              <span className="truncate">
-                                {slot.subject_name}
-                              </span>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {slot.is_night_shift && (
-                                  <span className="px-1 rounded bg-[var(--accent)] text-white text-[9px]">
-                                    102
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => void handleToggleLock(slot)}
-                                  title={
-                                    slot.is_locked
-                                      ? "Kilidi Aç"
-                                      : "Dersi Kilitle (Pinle)"
-                                  }
-                                  className="opacity-70 hover:opacity-100 cursor-pointer"
-                                >
-                                  {slot.is_locked ? (
-                                    <Lock className="w-3 h-3 text-[var(--status-warn)]" />
-                                  ) : (
-                                    <Unlock className="w-3 h-3" />
+                      return (
+                        <td
+                          key={day.index}
+                          title={dragHint?.reason}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            void handleDragEnterCell(day.index, period);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            void handleDropCell(day.index, period);
+                          }}
+                          className={`p-1.5 align-top border-l border-[var(--border-subtle)] h-16 transition-colors ${
+                            isIbe || outOfClassLimit
+                              ? "bg-[var(--bg-surface-muted)]/60"
+                              : ""
+                          } ${
+                            isHovered
+                              ? liveHasErr
+                                ? "ring-2 ring-inset ring-rose-500 bg-[var(--status-err-bg)]"
+                                : "ring-2 ring-inset ring-emerald-500 bg-[var(--status-ok-bg)]"
+                              : dragHint
+                                ? dragHint.ok
+                                  ? "ring-1 ring-inset ring-emerald-500/35 bg-[var(--status-ok-bg)]/25"
+                                  : "ring-1 ring-inset ring-rose-500/35 bg-[var(--status-err-bg)]/25"
+                                : ""
+                          }`}
+                        >
+                          {cellSlots.map((slot) => (
+                            <div
+                              key={slot.id}
+                              draggable={!readonly && !slot.is_locked}
+                              onClick={() => {
+                                if (
+                                  viewMode === "class" &&
+                                  splitTeacherOpen &&
+                                  slot.teachers[0]
+                                ) {
+                                  setSplitTeacherId(slot.teachers[0].teacher_id);
+                                }
+                              }}
+                              onDragStart={() => setDraggedSlot(slot)}
+                              onDragEnd={() => {
+                                setDraggedSlot(null);
+                                setHoverTarget(null);
+                                setLiveIssues([]);
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                void handleToggleLock(slot);
+                              }}
+                              className={`rounded-lg p-1.5 border border-[var(--border-subtle)] border-l-4 text-[11px] leading-tight space-y-0.5 ${
+                                slot.is_locked
+                                  ? "border-l-amber-500 bg-[var(--status-warn-bg)]"
+                                  : getSubjectCardClass(slot.subject_name)
+                              } ${
+                                !readonly && !slot.is_locked
+                                  ? "cursor-grab active:cursor-grabbing"
+                                  : ""
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1 font-semibold text-[var(--text-primary)]">
+                                <span className="truncate">
+                                  {slot.subject_name}
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {slot.is_night_shift && (
+                                    <span className="px-1 rounded bg-[var(--accent)] text-white text-[9px]">
+                                      102
+                                    </span>
                                   )}
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleToggleLock(slot);
+                                    }}
+                                    title={
+                                      slot.is_locked
+                                        ? "Kilidi Aç"
+                                        : "Dersi Kilitle (Pinle)"
+                                    }
+                                    className="opacity-70 hover:opacity-100 cursor-pointer"
+                                  >
+                                    {slot.is_locked ? (
+                                      <Lock className="w-3 h-3 text-[var(--status-warn)]" />
+                                    ) : (
+                                      <Unlock className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                                {viewMode !== "class" && `${slot.class_name} • `}
+                                {slot.teachers
+                                  .map((t) =>
+                                    t.room_name
+                                      ? `${t.teacher_name} (${t.room_name})`
+                                      : t.teacher_name
+                                  )
+                                  .join(" / ")}
                               </div>
                             </div>
-                            <div className="text-[10px] text-[var(--text-secondary)] truncate">
-                              {viewMode !== "class" && `${slot.class_name} • `}
-                              {slot.teachers
-                                .map((t) =>
-                                  t.room_name
-                                    ? `${t.teacher_name} (${t.room_name})`
-                                    : t.teacher_name
-                                )
-                                .join(" / ")}
-                            </div>
-                          </div>
-                        ))}
-                      </td>
-                    );
-                  })}
-                </tr>
-              )
-            )}
-          </tbody>
-        </table>
+                          ))}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                )
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Sağ Panel: Yan Yana Öğretmen Programı */}
+        {viewMode === "class" && splitTeacherOpen && (
+          <aside className="lg:col-span-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] overflow-hidden flex flex-col poys-fade-in">
+            <div className="p-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/50 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold">
+                Öğretmen Programı (Karşılaştırma)
+              </div>
+              <select
+                value={splitTeacherId ?? ""}
+                onChange={(e) => setSplitTeacherId(Number(e.target.value))}
+                className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium max-w-[230px]"
+              >
+                {teachers
+                  .filter((t) => t.is_active)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name} ({t.branch})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-[11px] border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
+                    <th className="p-1.5 text-left w-10 font-semibold">S</th>
+                    {WEEKDAYS_TR.map((d) => (
+                      <th
+                        key={d.index}
+                        className="p-1.5 text-center font-semibold"
+                      >
+                        {d.short}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: maxPeriods }, (_, i) => i + 1).map(
+                    (period) => (
+                      <tr
+                        key={period}
+                        className="border-b border-[var(--border-subtle)] last:border-0"
+                      >
+                        <td className="p-1.5 font-semibold tabular-nums text-[var(--text-secondary)] bg-[var(--bg-app)]/50">
+                          {period}
+                        </td>
+                        {WEEKDAYS_TR.map((day) => {
+                          const tSlots =
+                            splitTeacherGrid.get(`${day.index}-${period}`) ??
+                            [];
+                          const isClosed = (
+                            splitTeacherObj?.closed_slots?.[
+                              String(day.index)
+                            ] ?? []
+                          ).includes(period);
+                          return (
+                            <td
+                              key={day.index}
+                              className={`p-1 border-l border-[var(--border-subtle)] h-11 align-top ${
+                                isClosed ? "bg-[var(--status-err-bg)]/45" : ""
+                              }`}
+                            >
+                              {tSlots.length > 0 ? (
+                                tSlots.map((ts) => (
+                                  <div
+                                    key={ts.id}
+                                    className="rounded px-1 py-0.5 bg-[var(--accent-soft)] text-[var(--accent)] font-medium truncate"
+                                    title={`${ts.class_name} - ${ts.subject_name}`}
+                                  >
+                                    {ts.class_name}
+                                  </div>
+                                ))
+                              ) : isClosed ? (
+                                <div className="text-[10px] text-[var(--status-err)] text-center font-medium">
+                                  Kapalı
+                                </div>
+                              ) : null}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    )
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-3 py-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
+              Soldaki sınıf programında bir derse tıklayarak o dersin
+              öğretmenini burada görüntüleyebilirsiniz.
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
