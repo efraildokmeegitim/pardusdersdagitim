@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Building2,
+  CalendarOff,
   CalendarRange,
   GraduationCap,
   Layers,
@@ -16,6 +17,7 @@ import type {
 import { getTermSummary } from "../services/api";
 import { TermsTab } from "../components/definitions/TermsTab";
 import { SchoolTab } from "../components/definitions/SchoolTab";
+import { HolidaysTab } from "../components/definitions/HolidaysTab";
 import { DepartmentsRoomsTab } from "../components/definitions/DepartmentsRoomsTab";
 import { TeachersTab } from "../components/definitions/TeachersTab";
 import { ClassesSubjectsTab } from "../components/definitions/ClassesSubjectsTab";
@@ -24,6 +26,7 @@ import { AssignmentsTab } from "../components/definitions/AssignmentsTab";
 type TabKey =
   | "terms"
   | "school"
+  | "holidays"
   | "departments"
   | "teachers"
   | "classes"
@@ -31,11 +34,12 @@ type TabKey =
 
 const TABS: { key: TabKey; step: number; label: string; icon: typeof CalendarRange }[] = [
   { key: "terms", step: 1, label: "Dönem & Sürümler", icon: CalendarRange },
-  { key: "school", step: 2, label: "Okul, Zil & Tatil", icon: School },
-  { key: "departments", step: 3, label: "Alanlar & Atölyeler", icon: Building2 },
-  { key: "teachers", step: 4, label: "Öğretmenler", icon: Users },
-  { key: "classes", step: 5, label: "Sınıflar & Dersler", icon: GraduationCap },
-  { key: "assignments", step: 6, label: "Ders Atamaları", icon: Layers },
+  { key: "school", step: 2, label: "Okul & Zil Saatleri", icon: School },
+  { key: "holidays", step: 3, label: "Tatil Takvimi", icon: CalendarOff },
+  { key: "departments", step: 4, label: "Alanlar & Atölyeler", icon: Building2 },
+  { key: "teachers", step: 5, label: "Öğretmenler", icon: Users },
+  { key: "classes", step: 6, label: "Sınıflar & Dersler", icon: GraduationCap },
+  { key: "assignments", step: 7, label: "Ders Atamaları", icon: Layers },
 ];
 
 interface DefinitionsProps {
@@ -173,6 +177,9 @@ export function Definitions({
       )}
       {selectedTerm && activeTab === "school" && (
         <SchoolTab termId={selectedTerm.id} readonly={readonly} />
+      )}
+      {selectedTerm && activeTab === "holidays" && (
+        <HolidaysTab termId={selectedTerm.id} readonly={readonly} />
       )}
       {selectedTerm && activeTab === "departments" && (
         <DepartmentsRoomsTab termId={selectedTerm.id} readonly={readonly} />

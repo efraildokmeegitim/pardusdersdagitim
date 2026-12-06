@@ -370,6 +370,23 @@ export function deleteCalendarEvent(id: number): Promise<void> {
   return request<void>(`/api/calendar-events/${id}`, { method: "DELETE" });
 }
 
+export function updateCalendarEvent(
+  eventId: number,
+  payload: Omit<CalendarEvent, "id" | "term_id">
+): Promise<CalendarEvent> {
+  return request<CalendarEvent>(`/api/calendar-events/${eventId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function seedTrHolidays(termId: number): Promise<CalendarEvent[]> {
+  return request<CalendarEvent[]>(
+    `/api/calendar-events/seed-tr-holidays?term_id=${termId}`,
+    { method: "POST" }
+  );
+}
+
 // --- Excel Import ---
 export function getImportTemplateUrl(entity: "teachers" | "classes"): string {
   return `${API_BASE_URL}/api/import/template/${entity}`;

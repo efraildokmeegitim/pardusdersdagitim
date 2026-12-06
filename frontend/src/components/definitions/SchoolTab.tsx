@@ -5,31 +5,23 @@ import {
   type FormEvent,
 } from "react";
 import {
-  CalendarOff,
   ChevronDown,
   ChevronUp,
   Clock,
   Copy,
-  Plus,
   Save,
   School,
-  Trash2,
   Wand2,
   X,
 } from "lucide-react";
 import type {
   BellSlot,
-  CalendarEvent,
   SchoolSettings,
 } from "../../types/definitions";
 import {
-  createCalendarEvent,
-  deleteCalendarEvent,
   getSchoolSettings,
-  listCalendarEvents,
   updateSchoolSettings,
 } from "../../services/api";
-import { formatDateTr } from "../../utils/date";
 
 interface SchoolTabProps {
   termId: number;
@@ -69,35 +61,6 @@ function generateBellSchedule(
   return slots;
 }
 
-function calcDaysInclusive(startIso: string, endIso: string): number {
-  const s = new Date(startIso).getTime();
-  const e = new Date(endIso).getTime();
-  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return 1;
-  return Math.round((e - s) / 86400000) + 1;
-}
-
-function getEkdersBadge(effect: CalendarEvent["ekders_effect"]): {
-  label: string;
-  cls: string;
-} {
-  if (effect === "kesilir") {
-    return {
-      label: "Ek Ders Kesilir",
-      cls: "bg-[var(--status-err-bg)] text-[var(--status-err)]",
-    };
-  }
-  if (effect === "odenecek") {
-    return {
-      label: "Tam Ödenir",
-      cls: "bg-[var(--status-ok-bg)] text-[var(--status-ok)]",
-    };
-  }
-  return {
-    label: "Yalnızca Görev Ödenir",
-    cls: "bg-[var(--status-warn-bg)] text-[var(--status-warn)]",
-  };
-}
-
 const BELL_DAYS: { key: string; label: string; short: string }[] = [
   { key: "0", label: "Pazartesi", short: "Pzt" },
   { key: "1", label: "Salı", short: "Sal" },
@@ -126,7 +89,6 @@ function resolveDaySchedules(s: SchoolSettings): Record<string, BellSlot[]> {
 
 export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -141,27 +103,12 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [lunchAfter, setLunchAfter] = useState(5);
   const [lunchMin, setLunchMin] = useState(45);
 
-  // Tatil formu
-  const [showEventForm, setShowEventForm] = useState(false);
-  const [evTitle, setEvTitle] = useState("");
-  const [evType, setEvType] =
-    useState<CalendarEvent["event_type"]>("Resmi Tatil");
-  const [evStart, setEvStart] = useState("");
-  const [evEnd, setEvEnd] = useState("");
-  const [evEffect, setEvEffect] =
-    useState<CalendarEvent["ekders_effect"]>("kesilir");
-
   const loadData = useCallback(async () => {
     setLoadError(null);
     try {
-      const [s, ev] = await Promise.all([
-        getSchoolSettings(termId),
-        listCalendarEvents(termId),
-      ]);
+      const s = await getSchoolSettings(termId);
       setSettings(s);
-      setEvents(ev);
       setIsDirty(false);
-      if (ev.length === 0) setShowEventForm(true);
     } catch (e) {
       setLoadError(
         e instanceof Error
@@ -270,25 +217,6 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
       bell_schedule_mon_thu: daySchedules["0"],
       bell_schedule_fri: daySchedules["4"],
     });
-  };
-
-  const handleAddEvent = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!evTitle.trim() || !evStart || !evEnd) return;
-    await createCalendarEvent({
-      term_id: termId,
-      title: evTitle.trim(),
-      event_type: evType,
-      start_date: evStart,
-      end_date: evEnd,
-      ekders_effect: evEffect,
-    });
-    setEvTitle("");
-    setEvStart("");
-    setEvEnd("");
-    setShowEventForm(false);
-    setMessage("Takvim kaydı eklendi.");
-    await loadData();
   };
 
   if (!settings) {
@@ -722,207 +650,6 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
           );
         })()}
       </form>
-
-      {/* Resmi Tatil ve İş Takvimi */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] overflow-hidden">
-        <div className="p-5 border-b border-[var(--border-subtle)] space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
-                <CalendarOff className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-display font-semibold">
-                    Resmi Tatil, Ara Tatil ve Kar Tatili Takvimi
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] tabular-nums">
-                    {events.length} Kayıt
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Tatil günlerinin ek ders hesaplamasına etkisini tanımlayın.
-                </p>
-              </div>
-            </div>
-
-            {!readonly && (
-              <button
-                type="button"
-                onClick={() => setShowEventForm((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  showEventForm
-                    ? "bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
-                    : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-[var(--shadow-xs)]"
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Yeni Tatil / İzin Günü</span>
-                {showEventForm ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-            )}
-          </div>
-
-          {!readonly && showEventForm && (
-            <form
-              onSubmit={handleAddEvent}
-              className="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] grid grid-cols-1 md:grid-cols-5 gap-3 items-end poys-fade-in"
-            >
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Açıklama
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Örn: 23 Nisan"
-                  value={evTitle}
-                  onChange={(e) => setEvTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Tür
-                </label>
-                <select
-                  value={evType}
-                  onChange={(e) =>
-                    setEvType(e.target.value as CalendarEvent["event_type"])
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm"
-                >
-                  <option value="Resmi Tatil">Resmi Tatil</option>
-                  <option value="Ara Tatil">Ara Tatil</option>
-                  <option value="Kar Tatili">Kar Tatili</option>
-                  <option value="İdari İzin">İdari İzin</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Başlangıç
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={evStart}
-                  onChange={(e) => setEvStart(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Bitiş
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={evEnd}
-                  onChange={(e) => setEvEnd(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm tabular-nums"
-                />
-              </div>
-              <div className="flex gap-2">
-                <select
-                  value={evEffect}
-                  onChange={(e) =>
-                    setEvEffect(e.target.value as CalendarEvent["ekders_effect"])
-                  }
-                  className="flex-1 px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
-                >
-                  <option value="kesilir">Ek Ders Kesilir</option>
-                  <option value="odenecek">Tam Ödenir</option>
-                  <option value="sadece_gorev">Yalnızca Görev Ödenir</option>
-                </select>
-                <button
-                  type="submit"
-                  className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm cursor-pointer"
-                  aria-label="Takvim ekle"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-
-        <div className="overflow-x-auto max-h-[38vh] overflow-y-auto">
-          <table className="w-full text-sm text-left border-collapse">
-            <thead className="sticky top-0 z-10 bg-[var(--bg-surface-muted)] border-b border-[var(--border-subtle)]">
-              <tr className="text-xs text-[var(--text-secondary)]">
-                <th className="py-2.5 pl-5 pr-4 font-semibold">Başlık</th>
-                <th className="py-2.5 px-4 font-semibold">Tür</th>
-                <th className="py-2.5 px-4 font-semibold">Tarih</th>
-                <th className="py-2.5 px-4 font-semibold">Ek Ders Etkisi</th>
-                <th className="py-2.5 pl-4 pr-5 text-right font-semibold">
-                  İşlem
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {events.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="py-8 text-center text-xs text-[var(--text-secondary)]"
-                  >
-                    Henüz resmi tatil veya izin günü tanımlanmamış.
-                  </td>
-                </tr>
-              ) : (
-                events.map((ev) => {
-                  const badge = getEkdersBadge(ev.ekders_effect);
-                  const days = calcDaysInclusive(ev.start_date, ev.end_date);
-                  return (
-                    <tr
-                      key={ev.id}
-                      className="hover:bg-[var(--bg-surface-muted)]/60 transition-colors"
-                    >
-                      <td className="py-2.5 pl-5 pr-4 font-medium">
-                        {ev.title}
-                      </td>
-                      <td className="py-2.5 px-4 text-xs">{ev.event_type}</td>
-                      <td className="py-2.5 px-4 tabular-nums text-xs text-[var(--text-secondary)]">
-                        {formatDateTr(ev.start_date)} –{" "}
-                        {formatDateTr(ev.end_date)}
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] text-[10px] font-semibold">
-                          {days} gün
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-xs">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-medium ${badge.cls}`}
-                        >
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pl-4 pr-5 text-right">
-                        {!readonly && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await deleteCalendarEvent(ev.id);
-                              await loadData();
-                            }}
-                            aria-label={`${ev.title} kaydını sil`}
-                            className="p-1.5 rounded-lg text-[var(--status-err)] hover:bg-[var(--status-err-bg)] cursor-pointer transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
 }

@@ -158,6 +158,9 @@ def create_term(
     db.flush()
 
     db.add(SchoolSettings(term_id=term.id))
+    from app.services.tr_holidays import seed_tr_holidays_for_term
+
+    seed_tr_holidays_for_term(db, term)
     db.add(
         ProgramVersion(
             term_id=term.id,

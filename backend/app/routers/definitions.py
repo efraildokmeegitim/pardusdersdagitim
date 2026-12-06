@@ -17,6 +17,7 @@ from app.models.core import (
     Teacher,
 )
 from app.routers.terms import ensure_term_writable
+from app.services.tr_holidays import seed_tr_holidays_for_term
 from app.schemas.definitions import (
     AssignmentCreate,
     AssignmentRead,
@@ -558,6 +559,16 @@ def create_calendar_event(
     db.commit()
     db.refresh(ev)
     return ev
+
+
+@router.post("/calendar-events/seed-tr-holidays", response_model=list[CalendarEventRead])
+def seed_tr_holidays(
+    term_id: int = Query(...), db: Session = Depends(get_db)
+) -> list[CalendarEvent]:
+    term = ensure_term_writable(db, term_id)
+    events = seed_tr_holidays_for_term(db, term)
+    db.commit()
+    return events
 
 
 @router.put("/calendar-events/{event_id}", response_model=CalendarEventRead)

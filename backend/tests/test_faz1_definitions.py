@@ -256,3 +256,45 @@ def test_per_day_bell_schedule_settings(client: TestClient) -> None:
     get_res = client.get(f"/api/settings?term_id={term['id']}").json()
     assert get_res["bell_schedule_by_day"]["1"][0]["start"] == "08:45"
     assert get_res["bell_schedule_by_day"]["2"][0]["start"] == "09:00"
+
+
+
+def test_tr_holidays_auto_seed_edit_and_delete(client: TestClient) -> None:
+    term = client.post(
+        "/api/terms",
+        json={
+            "name": "2026-2027 Tatil Test",
+            "start_date": "2026-09-07",
+            "end_date": "2027-01-22",
+            "is_active": True,
+        },
+    ).json()
+
+    # Dönem oluşturulurken 29 Ekim ve 1 Ocak otomatik gelmiş olmalı
+    events = client.get(f"/api/calendar-events?term_id={term['id']}").json()
+    titles = [ev["title"] for ev in events]
+    assert "Cumhuriyet Bayramı" in titles
+    assert "Yılbaşı" in titles
+
+    # Tekrar seed çağırmak idempotent olmalı
+    seeded = client.post(f"/api/calendar-events/seed-tr-holidays?term_id={term['id']}").json()
+    assert len(seeded) == len(events)
+
+    # Düzenleme (PUT) ve silme (DELETE)
+    target = seeded[0]
+    upd = client.put(
+        f"/api/calendar-events/{target['id']}",
+        json={
+            "title": f"{target['title']} (Güncel)",
+            "event_type": "İdari İzin",
+            "start_date": target["start_date"],
+            "end_date": target["end_date"],
+            "ekders_effect": "odenecek",
+        },
+    )
+    assert upd.status_code == 200
+    assert upd.json()["title"].endswith("(Güncel)")
+    assert upd.json()["ekders_effect"] == "odenecek"
+
+    d_res = client.delete(f"/api/calendar-events/{target['id']}")
+    assert d_res.status_code == 204
