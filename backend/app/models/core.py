@@ -374,3 +374,52 @@ class Substitution(Base):
     )
     group_label: Mapped[str] = mapped_column(String(50), default="Tam Sınıf", nullable=False)
     notes: Mapped[str | None] = mapped_column(String(250), nullable=True)
+
+
+class ExamCommission(Base):
+    __tablename__ = "exam_commissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exam_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    exam_type: Mapped[str] = mapped_column(String(60), default="Sorumluluk Sınavı", nullable=False)
+    exam_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    hours: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+
+
+class EkDersMonthly(Base):
+    __tablename__ = "ekders_monthly"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    month: Mapped[int] = mapped_column(Integer, nullable=False)
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    is_finalized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    daily_hours: Mapped[dict[str, int]] = mapped_column(JSON, default=dict, nullable=False)
+    gunduz_101: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    gece_102: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    hazirlik_planlama: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    seflik: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    koordinatorluk: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    nobet: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ikame: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    rehberlik_kulup: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    dyk: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    egzersiz: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sinav_gorevi: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    btr_rehber_sabit: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    yl_dr_esas_saat: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    yl_dr_bonus_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sgk_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    manual_overrides: Mapped[dict[str, int]] = mapped_column(JSON, default=dict, nullable=False)

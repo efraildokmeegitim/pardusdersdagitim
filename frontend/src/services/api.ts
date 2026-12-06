@@ -32,6 +32,7 @@ import type {
   LeaveType,
   SubstitutionRecord,
 } from "../types/leaves";
+import type { EkDersMonthly, ExamCommission } from "../types/ekders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -534,4 +535,61 @@ export function assignSubstitution(payload: {
 
 export function deleteSubstitution(subId: number): Promise<void> {
   return request<void>(`/api/substitutions/${subId}`, { method: "DELETE" });
+}
+
+// --- Ek Ders & Sınav Komisyonları ---
+export function listExamCommissions(termId: number): Promise<ExamCommission[]> {
+  return request<ExamCommission[]>(`/api/ekders/commissions?term_id=${termId}`);
+}
+
+export function createExamCommission(payload: {
+  term_id: number;
+  teacher_id: number;
+  exam_date: string;
+  exam_type: "Sorumluluk Sınavı" | "MTAL Beceri Sınavı";
+  exam_name: string;
+  hours: number;
+}): Promise<ExamCommission> {
+  return request<ExamCommission>("/api/ekders/commissions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteExamCommission(commId: number): Promise<void> {
+  return request<void>(`/api/ekders/commissions/${commId}`, {
+    method: "DELETE",
+  });
+}
+
+export function calculateMonthlyEkDers(
+  termId: number,
+  year: number,
+  month: number
+): Promise<EkDersMonthly[]> {
+  return request<EkDersMonthly[]>("/api/ekders/calculate", {
+    method: "POST",
+    body: JSON.stringify({ term_id: termId, year, month }),
+  });
+}
+
+export function getMonthlyEkDers(
+  termId: number,
+  year: number,
+  month: number
+): Promise<EkDersMonthly[]> {
+  return request<EkDersMonthly[]>(
+    `/api/ekders/monthly?term_id=${termId}&year=${year}&month=${month}`
+  );
+}
+
+export function overrideEkDersCell(
+  recordId: number,
+  field: string,
+  value: number
+): Promise<EkDersMonthly> {
+  return request<EkDersMonthly>(`/api/ekders/monthly/${recordId}/override`, {
+    method: "PUT",
+    body: JSON.stringify({ field, value }),
+  });
 }
