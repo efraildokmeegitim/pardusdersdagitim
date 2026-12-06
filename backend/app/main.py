@@ -8,6 +8,7 @@ from app.routers.definitions import router as definitions_router
 from app.routers.health import router as health_router
 from app.routers.imports import router as imports_router
 from app.routers.terms import router as terms_router
+from app.routers.timetable import router as timetable_router
 
 
 @asynccontextmanager
@@ -36,3 +37,4 @@ app.include_router(health_router)
 app.include_router(terms_router)
 app.include_router(definitions_router)
 app.include_router(imports_router)
+app.include_router(timetable_router)

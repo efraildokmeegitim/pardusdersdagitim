@@ -275,3 +275,22 @@ class CalendarEvent(Base):
     start_date: Mapped[str] = mapped_column(String(10), nullable=False)
     end_date: Mapped[str] = mapped_column(String(10), nullable=False)
     ekders_effect: Mapped[str] = mapped_column(String(30), default="kesilir", nullable=False)
+
+
+class TimetableSlot(Base):
+    __tablename__ = "timetable_slots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    program_version_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("program_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assignment_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("assignments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    day: Mapped[int] = mapped_column(Integer, nullable=False)
+    period: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_night_shift: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

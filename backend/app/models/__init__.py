@@ -10,6 +10,7 @@ from app.models.core import (
     SchoolSettings,
     Subject,
     Teacher,
+    TimetableSlot,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "SchoolSettings",
     "Subject",
     "Teacher",
+    "TimetableSlot",
 ]

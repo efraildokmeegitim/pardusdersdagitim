@@ -14,6 +14,13 @@ import type {
   Teacher,
   TermSummaryStats,
 } from "../types/definitions";
+import type {
+  CheckMoveResponse,
+  PreflightResult,
+  SolveTimetableResponse,
+  TimetableSlotDetail,
+  VersionCompareResponse,
+} from "../types/timetable";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -321,5 +328,80 @@ export function importExcel(
       method: "POST",
       body: form,
     }
+  );
+}
+
+// --- Timetable & OR-Tools Solver ---
+export function getTimetable(
+  termId: number,
+  programVersionId: number
+): Promise<TimetableSlotDetail[]> {
+  return request<TimetableSlotDetail[]>(
+    `/api/timetable?term_id=${termId}&program_version_id=${programVersionId}`
+  );
+}
+
+export function runPreflight(
+  termId: number,
+  programVersionId: number
+): Promise<PreflightResult> {
+  return request<PreflightResult>(
+    `/api/timetable/preflight?term_id=${termId}&program_version_id=${programVersionId}`,
+    { method: "POST" }
+  );
+}
+
+export function solveTimetable(payload: {
+  term_id: number;
+  program_version_id: number;
+  preserve_existing?: boolean;
+  time_limit_seconds?: number;
+}): Promise<SolveTimetableResponse> {
+  return request<SolveTimetableResponse>("/api/timetable/solve", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function checkSlotMove(payload: {
+  term_id: number;
+  program_version_id: number;
+  slot_id: number;
+  target_day: number;
+  target_period: number;
+}): Promise<CheckMoveResponse> {
+  return request<CheckMoveResponse>("/api/timetable/check-move", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function moveTimetableSlot(payload: {
+  term_id: number;
+  program_version_id: number;
+  slot_id: number;
+  target_day: number;
+  target_period: number;
+  force?: boolean;
+}): Promise<TimetableSlotDetail> {
+  return request<TimetableSlotDetail>("/api/timetable/move", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleSlotLock(slotId: number): Promise<TimetableSlotDetail> {
+  return request<TimetableSlotDetail>(`/api/timetable/slots/${slotId}/toggle-lock`, {
+    method: "POST",
+  });
+}
+
+export function compareTimetableVersions(
+  termId: number,
+  versionAId: number,
+  versionBId: number
+): Promise<VersionCompareResponse> {
+  return request<VersionCompareResponse>(
+    `/api/timetable/compare?term_id=${termId}&version_a_id=${versionAId}&version_b_id=${versionBId}`
   );
 }

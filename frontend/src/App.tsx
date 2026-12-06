@@ -8,6 +8,7 @@ import {
 } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
+import { Timetable } from "./pages/Timetable";
 import {
   fetchHealth,
   getTermSummary,
@@ -170,6 +171,12 @@ export function App() {
           versions={versions}
           selectedVersion={selectedVersion}
           onRefreshAll={loadAll}
+        />
+      ) : activeNav === "timetable" ? (
+        <Timetable
+          selectedTerm={selectedTerm}
+          versions={versions}
+          selectedVersion={selectedVersion}
         />
       ) : (
         <div className="max-w-3xl mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center space-y-3">

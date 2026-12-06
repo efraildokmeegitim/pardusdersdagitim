@@ -16,6 +16,7 @@ from app.models.core import (
     SchoolSettings,
     Subject,
     Teacher,
+    TimetableSlot,
 )
 from app.schemas.definitions import (
     AcademicTermCreate,
@@ -60,6 +61,7 @@ def _clone_assignments(
         .scalars()
         .all()
     )
+    assignment_map: dict[int, int] = {}
     for src in src_assignments:
         new_class_id = class_map[src.class_id] if class_map else src.class_id
         new_subject_id = subject_map[src.subject_id] if subject_map else src.subject_id
@@ -74,6 +76,7 @@ def _clone_assignments(
         )
         db.add(new_assign)
         db.flush()
+        assignment_map[src.id] = new_assign.id
 
         for at in src.teachers:
             new_teacher_id = (
@@ -94,6 +97,30 @@ def _clone_assignments(
                     teacher_id=new_teacher_id,
                     room_id=new_room_id,
                     group_label=at.group_label,
+                )
+            )
+
+    src_slots = (
+        db.execute(
+            select(TimetableSlot).where(
+                TimetableSlot.program_version_id == source_version_id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for slot in src_slots:
+        mapped_assign_id = assignment_map.get(slot.assignment_id)
+        if mapped_assign_id is not None:
+            db.add(
+                TimetableSlot(
+                    term_id=term_id,
+                    program_version_id=target_version_id,
+                    assignment_id=mapped_assign_id,
+                    day=slot.day,
+                    period=slot.period,
+                    is_locked=slot.is_locked,
+                    is_night_shift=slot.is_night_shift,
                 )
             )
 
