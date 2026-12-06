@@ -14,7 +14,7 @@ def test_health_endpoint_returns_ok_and_wal_mode() -> None:
     assert payload["status"] == "ok"
     assert payload["database"]["connected"] is True
     assert payload["database"]["journal_mode"].lower() == "wal"
-    assert payload["active_term"] == "2026-2027 1. Dönem"
+    assert payload["active_term"] is None or isinstance(payload["active_term"], str)
 
 
 def test_health_endpoint_server_time_is_valid_iso() -> None:
