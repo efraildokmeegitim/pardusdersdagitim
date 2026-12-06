@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🏫 PARS — Pardus Akıllı Okul Yönetim Sistemi
+<img src="frontend/public/pars-icon.svg" alt="PARS Simgesi" width="96" height="96" />
+
+# PARS — Pardus Akıllı Okul Yönetim Sistemi
 
 **İlkokul, Ortaokul, Anadolu Lisesi ve Mesleki & Teknik Anadolu Liseleri (MTAL / MESEM) için %100 Çevrimdışı, Çok Kullanıcılı ve OR-Tools Destekli Yerel Okul Yönetim Platformu**
 
@@ -10,7 +12,7 @@
 ![OR-Tools](https://img.shields.io/badge/Google%20OR--Tools-CP--SAT%20Motoru-4285F4)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL%20Çoklu%20Erişim-003B57?logo=sqlite&logoColor=white)
 ![Offline](https://img.shields.io/badge/Çevrimdışı-%25100%20Yerel-2E7D32)
-![Tests](https://img.shields.io/badge/Pytest-45%20Test%20Geçti-brightgreen)
+![Tests](https://img.shields.io/badge/Pytest-49%20Test%20Geçti-brightgreen)
 ![Geliştirici](https://img.shields.io/badge/Geliştirici-Efrail%20D%C3%96KME-0F766E)
 
 </div>

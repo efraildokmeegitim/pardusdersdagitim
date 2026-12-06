@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  FileSpreadsheet,
   Home,
   Lock,
   Monitor,
@@ -21,6 +20,7 @@ import {
   UserMinus,
 } from "lucide-react";
 import type { AcademicTerm, ProgramVersion } from "../types/definitions";
+import { ParsLogo } from "./ParsLogo";
 
 export type NavKey =
   | "dashboard"
@@ -136,9 +136,7 @@ export function Layout({
       >
         <div className="h-16 px-4 flex items-center justify-between border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white flex items-center justify-center shrink-0 font-display font-bold text-sm tracking-tight shadow-[var(--shadow-sm)]">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
+            <ParsLogo className="w-9 h-9 shrink-0 rounded-xl shadow-[var(--shadow-sm)]" />
             {!sidebarCollapsed && (
               <div className="leading-tight truncate">
                 <div className="font-display font-bold text-sm tracking-tight">
