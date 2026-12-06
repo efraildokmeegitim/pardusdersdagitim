@@ -36,8 +36,8 @@ from app.models.core import (
     TimetableSlot,
 )
 
-TERM_NAME = "2026-2027 1. Dönem (Süleyman Şah MTAL)"
-SCHOOL_NAME = "Süleyman Şah Mesleki ve Teknik Anadolu Lisesi"
+TERM_NAME = "2026-2027 1. Dönem (Bilsa İçe Aktarım)"
+SCHOOL_NAME = "Örnek Mesleki ve Teknik Anadolu Lisesi"
 
 BELL_SCHEDULE_11 = [
     {"period": 1, "start": "08:30", "end": "09:10"},

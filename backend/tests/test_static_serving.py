@@ -12,4 +12,4 @@ def test_static_frontend_and_api_health_coexist() -> None:
 
     root = client.get("/")
     assert root.status_code == 200
-    assert "POYS" in root.text
+    assert "PARS" in root.text
