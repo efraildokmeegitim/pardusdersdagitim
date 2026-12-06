@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/pars-icon.svg" alt="PARS Simgesi" width="96" height="96" />
+<img src="frontend/public/pars-icon.png" alt="PARS Simgesi" width="112" height="112" />
 
 # PARS — Pardus Akıllı Okul Yönetim Sistemi
 
