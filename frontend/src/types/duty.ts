@@ -27,3 +27,18 @@ export interface DutySolveResponse {
   solve_time_ms: number;
   assignments: DutyAssignmentDetail[];
 }
+
+export interface DutyCandidate {
+  teacher_id: number;
+  full_name: string;
+  branch: string;
+  weekly_duty_count: number;
+  same_building: boolean;
+  teaches_today: boolean;
+  has_duty_today: boolean;
+  duty_today_location: string | null;
+  is_coordinator_today: boolean;
+  is_exempt: boolean;
+  eligible: boolean;
+  warning: string | null;
+}

@@ -196,3 +196,76 @@ def test_duty_solver_prefers_teaching_building():
     day0 = {a.location_id: a.teacher_id for a in res.assignments if a.day == 0}
     assert day0[1] == 2  # Ana Bina -> Öğretmen Ana
     assert day0[2] == 1  # A Blok -> Öğretmen A
+
+
+
+def test_duty_manual_assign_candidates_and_clear(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    versions = client.get(f"/api/terms/{term['id']}/versions").json()
+    ver_id = versions[0]["id"]
+    locs = client.get(f"/api/duty/locations?term_id={term['id']}").json()
+    teachers = client.get(f"/api/teachers?term_id={term['id']}").json()
+    loc_id = locs[0]["id"]
+    t_id = teachers[0]["id"]
+
+    # 1. Aday listesini çek
+    cand_res = client.get(
+        f"/api/duty/candidates?term_id={term['id']}&program_version_id={ver_id}&rotation_index=0&day=0&location_id={loc_id}"
+    )
+    assert cand_res.status_code == 200
+    assert len(cand_res.json()) > 0
+
+    # 2. Manuel nöbet ekle (kilitli)
+    assign_res = client.post(
+        "/api/duty/schedule/assign",
+        json={
+            "term_id": term["id"],
+            "program_version_id": ver_id,
+            "rotation_index": 0,
+            "day": 0,
+            "location_id": loc_id,
+            "teacher_id": t_id,
+            "is_locked": True,
+            "force": True,
+        },
+    )
+    assert assign_res.status_code == 201
+    created = assign_res.json()
+    assert created["teacher_id"] == t_id
+    assert created["is_locked"] is True
+
+    # 3. Kilitsiz bir nöbet daha ekle (başka öğretmen)
+    t2_id = teachers[1]["id"]
+    assign2_res = client.post(
+        "/api/duty/schedule/assign",
+        json={
+            "term_id": term["id"],
+            "program_version_id": ver_id,
+            "rotation_index": 0,
+            "day": 1,
+            "location_id": loc_id,
+            "teacher_id": t2_id,
+            "is_locked": False,
+            "force": True,
+        },
+    )
+    assert assign2_res.status_code == 201
+    created2_id = assign2_res.json()["id"]
+
+    # 4. Kilitsizleri temizle (kilitli olan kalmalı)
+    clr_res = client.delete(
+        f"/api/duty/schedule?term_id={term['id']}&program_version_id={ver_id}&rotation_index=0&keep_locked=true"
+    )
+    assert clr_res.status_code == 200
+    assert clr_res.json()["deleted"] >= 1
+
+    sched_after = client.get(
+        f"/api/duty/schedule?term_id={term['id']}&program_version_id={ver_id}&rotation_index=0"
+    ).json()
+    ids_after = {item["id"] for item in sched_after}
+    assert created["id"] in ids_after
+    assert created2_id not in ids_after
+
+    # 5. Tekil silme
+    del_res = client.delete(f"/api/duty/schedule/{created['id']}")
+    assert del_res.status_code == 204

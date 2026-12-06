@@ -23,8 +23,10 @@ from app.models.core import (
 from app.routers.terms import ensure_term_writable
 from app.schemas.duty import (
     DutyAssignmentDetail,
+    DutyCandidateRead,
     DutyLocationCreate,
     DutyLocationRead,
+    DutyManualAssignRequest,
     DutyRotateRequest,
     DutySolveRequest,
     DutySolveResponse,
@@ -393,3 +395,198 @@ def toggle_duty_lock(
     updated = next((d for d in details if d.id == row.id), None)
     assert updated is not None
     return updated
+
+
+@router.post("/schedule/assign", response_model=DutyAssignmentDetail, status_code=201)
+def assign_duty_manual(
+    payload: DutyManualAssignRequest, db: Session = Depends(get_db)
+) -> DutyAssignmentDetail:
+    ensure_term_writable(db, payload.term_id)
+    loc = db.get(DutyLocation, payload.location_id)
+    if not loc or loc.term_id != payload.term_id:
+        raise HTTPException(status_code=404, detail="Nöbet yeri bulunamadı.")
+    teacher = db.get(Teacher, payload.teacher_id)
+    if not teacher or teacher.term_id != payload.term_id:
+        raise HTTPException(status_code=404, detail="Öğretmen bulunamadı.")
+
+    existing_same = db.execute(
+        select(DutyAssignment).where(
+            DutyAssignment.term_id == payload.term_id,
+            DutyAssignment.program_version_id == payload.program_version_id,
+            DutyAssignment.rotation_index == payload.rotation_index,
+            DutyAssignment.day == payload.day,
+            DutyAssignment.location_id == payload.location_id,
+            DutyAssignment.teacher_id == payload.teacher_id,
+        )
+    ).scalar_one_or_none()
+    if existing_same:
+        raise HTTPException(
+            status_code=400,
+            detail="Bu öğretmen zaten bu gün ve nöbet yerine atanmış.",
+        )
+
+    if not payload.force:
+        other_same_day = db.execute(
+            select(DutyAssignment).where(
+                DutyAssignment.term_id == payload.term_id,
+                DutyAssignment.program_version_id == payload.program_version_id,
+                DutyAssignment.rotation_index == payload.rotation_index,
+                DutyAssignment.day == payload.day,
+                DutyAssignment.teacher_id == payload.teacher_id,
+            )
+        ).scalar_one_or_none()
+        if other_same_day:
+            raise HTTPException(
+                status_code=400,
+                detail="Bu öğretmenin aynı gün başka bir nöbet yerinde görevi var.",
+            )
+
+    row = DutyAssignment(
+        term_id=payload.term_id,
+        program_version_id=payload.program_version_id,
+        rotation_index=payload.rotation_index,
+        day=payload.day,
+        location_id=payload.location_id,
+        teacher_id=payload.teacher_id,
+        is_locked=payload.is_locked,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+
+    details = _list_duty_details(
+        db, payload.term_id, payload.program_version_id, payload.rotation_index
+    )
+    created = next((d for d in details if d.id == row.id), None)
+    assert created is not None
+    return created
+
+
+@router.delete("/schedule")
+def clear_duty_schedule(
+    term_id: int = Query(...),
+    program_version_id: int = Query(...),
+    rotation_index: int = Query(default=0),
+    keep_locked: bool = Query(default=True),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    ensure_term_writable(db, term_id)
+    stmt = delete(DutyAssignment).where(
+        DutyAssignment.term_id == term_id,
+        DutyAssignment.program_version_id == program_version_id,
+        DutyAssignment.rotation_index == rotation_index,
+    )
+    if keep_locked:
+        stmt = stmt.where(DutyAssignment.is_locked.is_(False))
+    res = db.execute(stmt)
+    db.commit()
+    return {"deleted": int(res.rowcount or 0)}
+
+
+@router.delete("/schedule/{assignment_id}", status_code=204)
+def delete_duty_assignment(
+    assignment_id: int, db: Session = Depends(get_db)
+) -> None:
+    row = db.get(DutyAssignment, assignment_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Nöbet kaydı bulunamadı.")
+    ensure_term_writable(db, row.term_id)
+    db.delete(row)
+    db.commit()
+
+
+@router.get("/candidates", response_model=list[DutyCandidateRead])
+def get_duty_candidates(
+    term_id: int = Query(...),
+    program_version_id: int = Query(...),
+    rotation_index: int = Query(default=0),
+    day: int = Query(..., ge=0, le=4),
+    location_id: int = Query(...),
+    db: Session = Depends(get_db),
+) -> list[DutyCandidateRead]:
+    loc = db.get(DutyLocation, location_id)
+    if not loc or loc.term_id != term_id:
+        raise HTTPException(status_code=404, detail="Nöbet yeri bulunamadı.")
+
+    solver_input = _build_duty_solver_input(
+        db=db,
+        term_id=term_id,
+        program_version_id=program_version_id,
+        target_rotation_index=rotation_index,
+    )
+    existing_rot = (
+        db.execute(
+            select(DutyAssignment).where(
+                DutyAssignment.term_id == term_id,
+                DutyAssignment.program_version_id == program_version_id,
+                DutyAssignment.rotation_index == rotation_index,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    loc_name_map = {l.id: l.name for l in solver_input.locations}
+    weekly_counts: dict[int, int] = defaultdict(int)
+    day_loc_by_teacher: dict[int, str] = {}
+    for row in existing_rot:
+        weekly_counts[row.teacher_id] += 1
+        if row.day == day:
+            day_loc_by_teacher[row.teacher_id] = loc_name_map.get(row.location_id, "Başka yer")
+
+    teachers_db = {
+        t.id: t
+        for t in db.execute(select(Teacher).where(Teacher.term_id == term_id))
+        .scalars()
+        .all()
+    }
+
+    candidates: list[DutyCandidateRead] = []
+    for t_spec in solver_input.teachers:
+        if not t_spec.is_active:
+            continue
+        t_obj = teachers_db.get(t_spec.id)
+        branch = t_obj.branch if t_obj else ""
+        teaches_today = (not t_spec.teaching_days) or (day in t_spec.teaching_days)
+        same_building = loc.building in t_spec.teaching_buildings_by_day.get(day, set())
+        is_coord_today = day in t_spec.coordinator_days
+        has_duty_today = t_spec.id in day_loc_by_teacher
+        duty_today_loc = day_loc_by_teacher.get(t_spec.id)
+
+        warnings: list[str] = []
+        if t_spec.duty_exempt:
+            warnings.append("Nöbetten muaf")
+        if has_duty_today:
+            warnings.append(f"Aynı gün nöbeti var ({duty_today_loc})")
+        if is_coord_today:
+            warnings.append("Koordinatörlük günü")
+        if t_spec.teaching_days and day not in t_spec.teaching_days:
+            warnings.append("Bugün dersi yok")
+
+        eligible = len(warnings) == 0
+        candidates.append(
+            DutyCandidateRead(
+                teacher_id=t_spec.id,
+                full_name=t_spec.full_name,
+                branch=branch,
+                weekly_duty_count=weekly_counts.get(t_spec.id, 0),
+                same_building=same_building,
+                teaches_today=teaches_today,
+                has_duty_today=has_duty_today,
+                duty_today_location=duty_today_loc,
+                is_coordinator_today=is_coord_today,
+                is_exempt=t_spec.duty_exempt,
+                eligible=eligible,
+                warning=" • ".join(warnings) if warnings else None,
+            )
+        )
+
+    candidates.sort(
+        key=lambda c: (
+            not c.eligible,
+            not c.same_building,
+            not c.teaches_today,
+            c.weekly_duty_count,
+            c.full_name,
+        )
+    )
+    return candidates

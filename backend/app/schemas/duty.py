@@ -54,3 +54,29 @@ class DutySolveResponse(BaseModel):
     message: str
     solve_time_ms: int
     assignments: list[DutyAssignmentDetail]
+
+
+class DutyManualAssignRequest(BaseModel):
+    term_id: int
+    program_version_id: int
+    rotation_index: int = Field(default=0, ge=0, le=12)
+    day: int = Field(..., ge=0, le=4)
+    location_id: int
+    teacher_id: int
+    is_locked: bool = True
+    force: bool = False
+
+
+class DutyCandidateRead(BaseModel):
+    teacher_id: int
+    full_name: str
+    branch: str
+    weekly_duty_count: int
+    same_building: bool
+    teaches_today: bool
+    has_duty_today: bool
+    duty_today_location: str | None
+    is_coordinator_today: bool
+    is_exempt: bool
+    eligible: bool
+    warning: str | None

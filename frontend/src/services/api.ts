@@ -24,6 +24,7 @@ import type {
 } from "../types/timetable";
 import type {
   DutyAssignmentDetail,
+  DutyCandidate,
   DutyLocation,
   DutySolveResponse,
 } from "../types/duty";
@@ -483,6 +484,52 @@ export function deleteDutyLocation(locationId: number): Promise<void> {
   return request<void>(`/api/duty/locations/${locationId}`, {
     method: "DELETE",
   });
+}
+
+export function assignDutyManual(payload: {
+  term_id: number;
+  program_version_id: number;
+  rotation_index: number;
+  day: number;
+  location_id: number;
+  teacher_id: number;
+  is_locked?: boolean;
+  force?: boolean;
+}): Promise<DutyAssignmentDetail> {
+  return request<DutyAssignmentDetail>("/api/duty/schedule/assign", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDutyAssignment(assignmentId: number): Promise<void> {
+  return request<void>(`/api/duty/schedule/${assignmentId}`, {
+    method: "DELETE",
+  });
+}
+
+export function clearDutySchedule(
+  termId: number,
+  programVersionId: number,
+  rotationIndex: number,
+  keepLocked = true
+): Promise<{ deleted: number }> {
+  return request<{ deleted: number }>(
+    `/api/duty/schedule?term_id=${termId}&program_version_id=${programVersionId}&rotation_index=${rotationIndex}&keep_locked=${keepLocked}`,
+    { method: "DELETE" }
+  );
+}
+
+export function getDutyCandidates(
+  termId: number,
+  programVersionId: number,
+  rotationIndex: number,
+  day: number,
+  locationId: number
+): Promise<DutyCandidate[]> {
+  return request<DutyCandidate[]>(
+    `/api/duty/candidates?term_id=${termId}&program_version_id=${programVersionId}&rotation_index=${rotationIndex}&day=${day}&location_id=${locationId}`
+  );
 }
 
 export function getDutySchedule(

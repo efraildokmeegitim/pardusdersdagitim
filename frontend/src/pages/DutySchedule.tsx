@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  AlertTriangle,
   Building2,
   ChevronDown,
   ChevronUp,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Unlock,
   Users,
+  X,
 } from "lucide-react";
 import type {
   AcademicTerm,
@@ -25,10 +27,18 @@ import type {
   ProgramVersion,
   Teacher,
 } from "../types/definitions";
-import type { DutyAssignmentDetail, DutyLocation } from "../types/duty";
+import type {
+  DutyAssignmentDetail,
+  DutyCandidate,
+  DutyLocation,
+} from "../types/duty";
 import {
+  assignDutyManual,
+  clearDutySchedule,
   createDutyLocation,
+  deleteDutyAssignment,
   deleteDutyLocation,
+  getDutyCandidates,
   getDutySchedule,
   getReportUrl,
   listBuildings,
@@ -62,6 +72,20 @@ export function DutySchedule({
   const [showLocationForm, setShowLocationForm] = useState(false);
   const [showTeacherLoad, setShowTeacherLoad] = useState(false);
   const [teacherLoadSearch, setTeacherLoadSearch] = useState("");
+
+  // İnteraktif hücre seçici & sürükle-bırak
+  const [pickerCell, setPickerCell] = useState<{
+    location: DutyLocation;
+    day: number;
+  } | null>(null);
+  const [candidates, setCandidates] = useState<DutyCandidate[]>([]);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [onlyEligible, setOnlyEligible] = useState(true);
+  const [draggedItem, setDraggedItem] = useState<DutyAssignmentDetail | null>(
+    null
+  );
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
 
   const [locName, setLocName] = useState("");
   const [locBuilding, setLocBuilding] = useState("Ana Bina");
@@ -138,6 +162,124 @@ export function DutySchedule({
       setBusy(false);
     }
   };
+
+  const openCellPicker = async (location: DutyLocation, day: number) => {
+    if (readonly || !selectedTerm || !selectedVersion) return;
+    setPickerCell({ location, day });
+    setCandidateSearch("");
+    setOnlyEligible(true);
+    setCandidatesLoading(true);
+    try {
+      const list = await getDutyCandidates(
+        selectedTerm.id,
+        selectedVersion.id,
+        rotationIndex,
+        day,
+        location.id
+      );
+      setCandidates(list);
+    } finally {
+      setCandidatesLoading(false);
+    }
+  };
+
+  const handlePickCandidate = async (c: DutyCandidate) => {
+    if (!selectedTerm || !selectedVersion || !pickerCell) return;
+    setBusy(true);
+    try {
+      await assignDutyManual({
+        term_id: selectedTerm.id,
+        program_version_id: selectedVersion.id,
+        rotation_index: rotationIndex,
+        day: pickerCell.day,
+        location_id: pickerCell.location.id,
+        teacher_id: c.teacher_id,
+        is_locked: true,
+        force: !c.eligible,
+      });
+      setPickerCell(null);
+      setBanner(
+        `${c.full_name} — ${WEEKDAYS_TR[pickerCell.day]?.label} / ${pickerCell.location.name} nöbetine eklendi.`
+      );
+      await loadData();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Nöbet eklenemedi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveAssignment = async (id: number) => {
+    if (readonly) return;
+    await deleteDutyAssignment(id);
+    await loadData();
+  };
+
+  const handleClearUnlocked = async () => {
+    if (readonly || !selectedTerm || !selectedVersion) return;
+    setBusy(true);
+    try {
+      const res = await clearDutySchedule(
+        selectedTerm.id,
+        selectedVersion.id,
+        rotationIndex,
+        true
+      );
+      setBanner(`${res.deleted} kilitsiz nöbet görevi temizlendi.`);
+      await loadData();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDropOnCell = async (targetLoc: DutyLocation, targetDay: number) => {
+    setDragOverKey(null);
+    if (!draggedItem || readonly || !selectedTerm || !selectedVersion) return;
+    if (
+      draggedItem.location_id === targetLoc.id &&
+      draggedItem.day === targetDay
+    ) {
+      setDraggedItem(null);
+      return;
+    }
+    const item = draggedItem;
+    setDraggedItem(null);
+    setBusy(true);
+    try {
+      await deleteDutyAssignment(item.id);
+      await assignDutyManual({
+        term_id: selectedTerm.id,
+        program_version_id: selectedVersion.id,
+        rotation_index: rotationIndex,
+        day: targetDay,
+        location_id: targetLoc.id,
+        teacher_id: item.teacher_id,
+        is_locked: true,
+        force: true,
+      });
+      setBanner(
+        `${item.teacher_name} → ${WEEKDAYS_TR[targetDay]?.label} / ${targetLoc.name} konumuna taşındı.`
+      );
+      await loadData();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Nöbet taşınamadı.");
+      await loadData();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredCandidates = useMemo(() => {
+    const q = candidateSearch.trim().toLocaleLowerCase("tr");
+    return candidates.filter((c) => {
+      if (onlyEligible && !c.eligible) return false;
+      if (!q) return true;
+      return (
+        c.full_name.toLocaleLowerCase("tr").includes(q) ||
+        c.branch.toLocaleLowerCase("tr").includes(q)
+      );
+    });
+  }, [candidates, candidateSearch, onlyEligible]);
 
   const buildingFilterOptions = useMemo(() => {
     const set = new Set<string>();
@@ -246,6 +388,16 @@ export function DutySchedule({
               >
                 <RefreshCw className="w-4 h-4" />
                 Sonraki Rotasyonu Üret
+              </button>
+              <button
+                type="button"
+                disabled={busy || assignments.length === 0}
+                onClick={() => void handleClearUnlocked()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)] text-xs font-medium cursor-pointer disabled:opacity-50"
+                title="Kilitli olmayan nöbetleri temizle"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-[var(--status-err)]" />
+                Kilitsizleri Temizle
               </button>
             </>
           )}
@@ -472,15 +624,40 @@ export function DutySchedule({
                       const cellItems = assignments.filter(
                         (a) => a.location_id === loc.id && a.day === day.index
                       );
+                      const cellKey = `${loc.id}-${day.index}`;
+                      const isOver = dragOverKey === cellKey;
+                      const needsMore = cellItems.length < loc.required_teachers;
                       return (
                         <td
                           key={day.index}
-                          className="p-2 border-l border-[var(--border-subtle)] align-top space-y-1.5"
+                          onDragOver={(e) => {
+                            if (readonly || !draggedItem) return;
+                            e.preventDefault();
+                            if (dragOverKey !== cellKey) setDragOverKey(cellKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverKey === cellKey) setDragOverKey(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            void handleDropOnCell(loc, day.index);
+                          }}
+                          className={`p-2 border-l border-[var(--border-subtle)] align-top space-y-1.5 transition-colors ${
+                            isOver ? "bg-[var(--accent-soft)]/70" : ""
+                          }`}
                         >
                           {cellItems.map((item) => (
                             <div
                               key={item.id}
-                              className={`rounded-lg p-2 border flex items-center justify-between gap-2 ${
+                              draggable={!readonly}
+                              onDragStart={() => setDraggedItem(item)}
+                              onDragEnd={() => {
+                                setDraggedItem(null);
+                                setDragOverKey(null);
+                              }}
+                              className={`rounded-lg p-2 border flex items-center justify-between gap-1.5 ${
+                                !readonly ? "cursor-grab active:cursor-grabbing" : ""
+                              } ${
                                 item.is_locked
                                   ? "border-amber-500/40 bg-[var(--status-warn-bg)]"
                                   : "border-[var(--border-subtle)] bg-[var(--accent-soft)]"
@@ -495,24 +672,50 @@ export function DutySchedule({
                                 </div>
                               </div>
                               {!readonly && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await toggleDutyLock(item.id);
-                                    await loadData();
-                                  }}
-                                  className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
-                                  title={item.is_locked ? "Kilidi Aç" : "Kilitle"}
-                                >
-                                  {item.is_locked ? (
-                                    <Lock className="w-3.5 h-3.5 text-[var(--status-warn)]" />
-                                  ) : (
-                                    <Unlock className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await toggleDutyLock(item.id);
+                                      await loadData();
+                                    }}
+                                    className="opacity-75 hover:opacity-100 cursor-pointer p-0.5"
+                                    title={item.is_locked ? "Kilidi Aç" : "Kilitle"}
+                                  >
+                                    {item.is_locked ? (
+                                      <Lock className="w-3.5 h-3.5 text-[var(--status-warn)]" />
+                                    ) : (
+                                      <Unlock className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRemoveAssignment(item.id)}
+                                    className="opacity-65 hover:opacity-100 text-[var(--status-err)] cursor-pointer p-0.5"
+                                    title="Nöbeti Kaldır"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               )}
                             </div>
                           ))}
+
+                          {!readonly && (
+                            <button
+                              type="button"
+                              onClick={() => void openCellPicker(loc, day.index)}
+                              className={`w-full flex items-center justify-center gap-1 rounded-lg border border-dashed text-[11px] font-medium transition-colors cursor-pointer ${
+                                needsMore
+                                  ? "py-1.5 border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)]/40"
+                                  : "py-0.5 border-transparent text-[var(--text-secondary)]/60 hover:border-[var(--border-subtle)] hover:text-[var(--accent)]"
+                              }`}
+                              title="Bu hücreye nöbetçi öğretmen ekle"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>{needsMore ? "Nöbetçi Ekle" : "Ekle"}</span>
+                            </button>
+                          )}
                         </td>
                       );
                     })}
@@ -586,6 +789,112 @@ export function DutySchedule({
           </aside>
         )}
       </div>
+
+      {/* Akıllı Nöbetçi Seçici Modal */}
+      {pickerCell && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPickerCell(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-display font-semibold">
+                  Nöbetçi Öğretmen Seç — {WEEKDAYS_TR[pickerCell.day]?.label}
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {pickerCell.location.name} ({pickerCell.location.building || "Ana Bina"}) •{" "}
+                  {rotationIndex + 1}. Hafta
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerCell(null)}
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center gap-2.5 bg-[var(--bg-app)]/50">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={candidateSearch}
+                  onChange={(e) => setCandidateSearch(e.target.value)}
+                  placeholder="Öğretmen veya branş ara..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+                />
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={onlyEligible}
+                  onChange={(e) => setOnlyEligible(e.target.checked)}
+                />
+                <span>Sadece uygunlar</span>
+              </label>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)]">
+              {candidatesLoading ? (
+                <div className="p-8 text-center text-xs text-[var(--text-secondary)]">
+                  Uygun öğretmenler analiz ediliyor...
+                </div>
+              ) : filteredCandidates.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[var(--text-secondary)]">
+                  Kriterlere uygun öğretmen bulunamadı.
+                </div>
+              ) : (
+                filteredCandidates.map((c) => (
+                  <button
+                    key={c.teacher_id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handlePickCandidate(c)}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-app)] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-semibold">{c.full_name}</span>
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          {c.branch}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        {c.same_building && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium">
+                            Aynı Bina
+                          </span>
+                        )}
+                        {c.teaches_today && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] text-[10px]">
+                            Bugün Dersi Var
+                          </span>
+                        )}
+                        {c.warning && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-warn-bg)] text-[var(--status-warn)] text-[10px]">
+                            <AlertTriangle className="w-3 h-3" />
+                            {c.warning}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-muted)] text-[10px] font-semibold tabular-nums shrink-0">
+                      {c.weekly_duty_count} nöbet
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
