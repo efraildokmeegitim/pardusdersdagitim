@@ -56,6 +56,14 @@ import type {
   CourseSessionItem,
   CourseType,
 } from "../types/courses";
+import type {
+  ResponsibilityExamCreate,
+  ResponsibilityExamItem,
+  ResponsibilitySessionCreate,
+  ResponsibilitySessionItem,
+  ResponsibilitySolveResponse,
+  ResponsibilitySyncResponse,
+} from "../types/exams";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -900,4 +908,91 @@ export function deleteCourseSession(sessionId: number): Promise<void> {
   return request<void>(`/api/courses/sessions/${sessionId}`, {
     method: "DELETE",
   });
+}
+
+// --- Sorumluluk Sınavı Programlama API ---
+
+export function listResponsibilitySessions(
+  termId: number
+): Promise<ResponsibilitySessionItem[]> {
+  return request<ResponsibilitySessionItem[]>(
+    `/api/responsibility/sessions?term_id=${termId}`
+  );
+}
+
+export function createResponsibilitySession(
+  payload: ResponsibilitySessionCreate
+): Promise<ResponsibilitySessionItem> {
+  return request<ResponsibilitySessionItem>("/api/responsibility/sessions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteResponsibilitySession(sessionId: number): Promise<void> {
+  return request<void>(`/api/responsibility/sessions/${sessionId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listResponsibilityExams(
+  sessionId: number
+): Promise<ResponsibilityExamItem[]> {
+  return request<ResponsibilityExamItem[]>(
+    `/api/responsibility/sessions/${sessionId}/exams`
+  );
+}
+
+export function createResponsibilityExam(
+  sessionId: number,
+  payload: ResponsibilityExamCreate
+): Promise<ResponsibilityExamItem> {
+  return request<ResponsibilityExamItem>(
+    `/api/responsibility/sessions/${sessionId}/exams`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteResponsibilityExam(examId: number): Promise<void> {
+  return request<void>(`/api/responsibility/exams/${examId}`, {
+    method: "DELETE",
+  });
+}
+
+export function seedResponsibilitySample(
+  sessionId: number
+): Promise<ResponsibilityExamItem[]> {
+  return request<ResponsibilityExamItem[]>(
+    `/api/responsibility/sessions/${sessionId}/seed-sample`,
+    { method: "POST" }
+  );
+}
+
+export function solveResponsibilitySession(
+  sessionId: number
+): Promise<ResponsibilitySolveResponse> {
+  return request<ResponsibilitySolveResponse>(
+    `/api/responsibility/sessions/${sessionId}/solve`,
+    { method: "POST" }
+  );
+}
+
+export function syncResponsibilityToEkDers(
+  sessionId: number,
+  hoursPerExam = 5
+): Promise<ResponsibilitySyncResponse> {
+  return request<ResponsibilitySyncResponse>(
+    `/api/responsibility/sessions/${sessionId}/sync-to-ekders`,
+    {
+      method: "POST",
+      body: JSON.stringify({ hours_per_exam: hoursPerExam }),
+    }
+  );
+}
+
+export function getResponsibilityPdfUrl(sessionId: number): string {
+  return getReportUrl(`/api/responsibility/sessions/${sessionId}/pdf`);
 }

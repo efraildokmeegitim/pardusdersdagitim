@@ -15,6 +15,7 @@ import {
   syncExamProctorsToEkDers,
 } from "../services/api";
 import { formatDateTr } from "../utils/date";
+import { ResponsibilityTab } from "../components/exams/ResponsibilityTab";
 
 interface ExamsProps {
   selectedTerm: AcademicTerm | null;
@@ -29,6 +30,7 @@ const GRADE_BADGE: Record<number, string> = {
 
 export function Exams({ selectedTerm }: ExamsProps) {
   const [exams, setExams] = useState<ExamRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<"kelebek" | "responsibility">("kelebek");
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [detail, setDetail] = useState<ExamDetailResponse | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -123,15 +125,50 @@ export function Exams({ selectedTerm }: ExamsProps) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-display font-bold tracking-tight">
-          Kelebek Sınav Sistemi ve Gözetmen Dağıtımı
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          Farklı sınıf seviyelerini karıştırarak oturma planı üretir ve sınav
-          saatinde boşta olan öğretmenleri gözetmen olarak atar.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-display font-bold tracking-tight">
+            {activeTab === "kelebek"
+              ? "Kelebek Sınav Sistemi ve Gözetmen Dağıtımı"
+              : "Sorumluluk Sınavı Programlama Modülü"}
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {activeTab === "kelebek"
+              ? "Farklı sınıf seviyelerini karıştırarak oturma planı üretir ve sınav saatinde boşta olan öğretmenleri gözetmen olarak atar."
+              : "Öğrenci, komisyon öğretmeni ve derslik çakışması olmadan OR-Tools ile sorumluluk sınavı takvimi oluşturur."}
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setActiveTab("kelebek")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
+              activeTab === "kelebek"
+                ? "bg-[var(--accent)] text-white"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Kelebek Ortak Sınav
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("responsibility")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
+              activeTab === "responsibility"
+                ? "bg-[var(--accent)] text-white"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Sorumluluk Sınavları
+          </button>
+        </div>
       </div>
+
+      {activeTab === "responsibility" ? (
+        <ResponsibilityTab selectedTerm={selectedTerm} />
+      ) : (
+        <>
 
       {msg && (
         <div className="px-4 py-2.5 rounded-lg bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-sm">
@@ -378,6 +415,8 @@ export function Exams({ selectedTerm }: ExamsProps) {
             </section>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

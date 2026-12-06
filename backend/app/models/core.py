@@ -623,3 +623,44 @@ class CourseSession(Base):
     hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
 
     course_group: Mapped[CourseGroup] = relationship("CourseGroup", back_populates="sessions")
+
+
+class ResponsibilitySession(Base):
+    __tablename__ = "responsibility_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    start_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    end_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    daily_slots: Mapped[str] = mapped_column(Text, default='["09:00", "11:00", "13:30", "15:30"]')
+    room_names: Mapped[str] = mapped_column(Text, default='["Derslik 1", "Derslik 2", "Derslik 3", "Derslik 4"]')
+    created_at: Mapped[str] = mapped_column(String(32), default="")
+
+    exams: Mapped[list["ResponsibilityExam"]] = relationship(
+        "ResponsibilityExam",
+        back_populates="session",
+        cascade="all, delete-orphan",
+    )
+
+
+class ResponsibilityExam(Base):
+    __tablename__ = "responsibility_exams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    course_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    grade_level: Mapped[int] = mapped_column(Integer, default=9)
+    exam_type: Mapped[str] = mapped_column(String(40), default="Yazılı")
+    student_names: Mapped[str] = mapped_column(Text, default="[]")
+    commission_teacher_ids: Mapped[str] = mapped_column(Text, default="[]")
+    scheduled_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    scheduled_time: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    room_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    notes: Mapped[str] = mapped_column(String(300), default="")
+
+    session: Mapped[ResponsibilitySession] = relationship("ResponsibilitySession", back_populates="exams")

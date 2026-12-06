@@ -665,3 +665,77 @@ def build_courses_schedule_pdf(
     story.append(tbl)
     doc.build(story)
     return buf.getvalue()
+
+
+
+def _format_tr_date(iso_date: str | None) -> str:
+    if not iso_date or len(iso_date) < 10:
+        return "-"
+    parts = iso_date[:10].split("-")
+    if len(parts) == 3:
+        return f"{parts[2]}.{parts[1]}.{parts[0]}"
+    return iso_date
+
+
+def build_responsibility_schedule_pdf(
+    school_name: str,
+    session_name: str,
+    start_date: str,
+    end_date: str,
+    exams: list[dict],
+) -> bytes:
+    """Sorumluluk sınavı takvimini yatay A4 PDF olarak üretir."""
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=10 * mm,
+        rightMargin=10 * mm,
+        topMargin=10 * mm,
+        bottomMargin=10 * mm,
+    )
+    title_st, sub_st, cell_st = _styles()
+    story = [
+        Paragraph(f"{school_name} — Sorumluluk Sınavı Takvimi", title_st),
+        Paragraph(
+            f"Oturum: {session_name} | Tarih Aralığı: {_format_tr_date(start_date)} - {_format_tr_date(end_date)} | Toplam Sınav: {len(exams)}",
+            sub_st,
+        ),
+        Spacer(1, 4 * mm),
+    ]
+
+    headers = [
+        Paragraph("<b>Tarih</b>", cell_st),
+        Paragraph("<b>Saat</b>", cell_st),
+        Paragraph("<b>Derslik</b>", cell_st),
+        Paragraph("<b>Sınıf</b>", cell_st),
+        Paragraph("<b>Ders Adı</b>", cell_st),
+        Paragraph("<b>Tür</b>", cell_st),
+        Paragraph("<b>Komisyon Öğretmenleri</b>", cell_st),
+        Paragraph("<b>Öğrenciler</b>", cell_st),
+    ]
+    rows: list[list] = [headers]
+
+    for ex in exams:
+        teachers_str = ", ".join(ex.get("commission_teachers") or []) or "-"
+        students_list = ex.get("student_names") or []
+        students_str = ", ".join(students_list) if students_list else "-"
+        rows.append(
+            [
+                Paragraph(_format_tr_date(ex.get("scheduled_date")), cell_st),
+                Paragraph(ex.get("scheduled_time") or "-", cell_st),
+                Paragraph(ex.get("room_name") or "-", cell_st),
+                Paragraph(f"{ex.get('grade_level', '-')}. Sınıf", cell_st),
+                Paragraph(ex.get("course_name") or "-", cell_st),
+                Paragraph(ex.get("exam_type") or "Yazılı", cell_st),
+                Paragraph(teachers_str, cell_st),
+                Paragraph(students_str, cell_st),
+            ]
+        )
+
+    col_widths = [22 * mm, 16 * mm, 24 * mm, 16 * mm, 48 * mm, 24 * mm, 56 * mm, 71 * mm]
+    tbl = Table(rows, colWidths=col_widths, repeatRows=1)
+    tbl.setStyle(_bw_table_style(7))
+    story.append(tbl)
+    doc.build(story)
+    return buf.getvalue()
