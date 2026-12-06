@@ -7,6 +7,7 @@ import {
   Layers,
   Lock,
   School,
+  Upload,
   Users,
 } from "lucide-react";
 import type {
@@ -22,6 +23,7 @@ import { DepartmentsRoomsTab } from "../components/definitions/DepartmentsRoomsT
 import { TeachersTab } from "../components/definitions/TeachersTab";
 import { ClassesSubjectsTab } from "../components/definitions/ClassesSubjectsTab";
 import { AssignmentsTab } from "../components/definitions/AssignmentsTab";
+import { ImportCenterTab } from "../components/definitions/ImportCenterTab";
 
 type TabKey =
   | "terms"
@@ -30,7 +32,8 @@ type TabKey =
   | "departments"
   | "teachers"
   | "classes"
-  | "assignments";
+  | "assignments"
+  | "imports";
 
 const TABS: { key: TabKey; step: number; label: string; icon: typeof CalendarRange }[] = [
   { key: "terms", step: 1, label: "Dönem & Sürümler", icon: CalendarRange },
@@ -40,6 +43,7 @@ const TABS: { key: TabKey; step: number; label: string; icon: typeof CalendarRan
   { key: "teachers", step: 5, label: "Öğretmenler", icon: Users },
   { key: "classes", step: 6, label: "Sınıflar & Dersler", icon: GraduationCap },
   { key: "assignments", step: 7, label: "Ders Atamaları", icon: Layers },
+  { key: "imports", step: 8, label: "Veri İçe Aktar", icon: Upload },
 ];
 
 interface DefinitionsProps {
@@ -125,7 +129,8 @@ export function Definitions({
       <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-xs)]">
         {TABS.map((tab) => {
           const Icon = tab.icon;
-          const disabled = tab.key !== "terms" && !selectedTerm;
+          const disabled =
+            tab.key !== "terms" && tab.key !== "imports" && !selectedTerm;
           const isActive = activeTab === tab.key;
           const badgeCount = getTabBadgeCount(tab.key);
           return (
@@ -200,6 +205,13 @@ export function Definitions({
           termId={selectedTerm.id}
           selectedVersion={selectedVersion}
           readonly={readonly}
+        />
+      )}
+      {activeTab === "imports" && (
+        <ImportCenterTab
+          termId={selectedTerm?.id ?? null}
+          readonly={readonly}
+          onRefreshAll={onRefreshAll}
         />
       )}
     </div>

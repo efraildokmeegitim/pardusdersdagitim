@@ -1,20 +1,30 @@
 from io import BytesIO
+from pathlib import Path
+import tempfile
 from typing import Literal
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.importers.bilsa_pdf_importer import import_bilsa_pdfs
+from app.importers.tabular_importer import run_smart_import
 from app.models.core import ClassRoom, Teacher
 from app.routers.terms import ensure_term_writable
-from app.schemas.definitions import ExcelImportResult
+from app.schemas.definitions import (
+    BilsaImportResult,
+    ExcelImportResult,
+    SmartImportResult,
+)
 
-router = APIRouter(prefix="/api/import", tags=["Excel İçe Aktarım"])
+router = APIRouter(prefix="/api/import", tags=["Veri İçe Aktarım"])
 
 
 @router.get("/template/{entity}")
-def download_template(entity: Literal["teachers", "classes"]) -> StreamingResponse:
+def download_template(
+    entity: Literal["teachers", "classes", "subjects", "exam_students"],
+) -> StreamingResponse:
     wb = Workbook()
     ws = wb.active
     assert ws is not None
@@ -46,7 +56,7 @@ def download_template(entity: Literal["teachers", "classes"]) -> StreamingRespon
             ]
         )
         filename = "ogretmen_sablonu.xlsx"
-    else:
+    elif entity == "classes":
         ws.title = "Sınıflar"
         ws.append(
             [
@@ -64,6 +74,27 @@ def download_template(entity: Literal["teachers", "classes"]) -> StreamingRespon
         ws.append(["10-Bilişim-A", 10, "Tam Gün", 8, 8, 12, 8, 8, ""])
         ws.append(["12-Bilişim-A", 12, "Tam Gün", 8, 8, 0, 0, 0, "2,3,4"])
         filename = "sinif_sablonu.xlsx"
+    elif entity == "subjects":
+        ws.title = "Dersler"
+        ws.append(
+            [
+                "Ders Adı",
+                "Kısa Kod",
+                "Haftalık Saat",
+                "Blok Dağılım",
+                "Atölye/Grup (E/H)",
+                "Derslik Türü",
+            ]
+        )
+        ws.append(["Türk Dili ve Edebiyatı", "TDE", 5, "2+2+1", "H", "Normal"])
+        ws.append(["Nesne Tabanlı Programlama", "NTP", 6, "3+3", "E", "Atölye"])
+        filename = "ders_sablonu.xlsx"
+    else:
+        ws.title = "Sınav Öğrencileri"
+        ws.append(["Okul No", "Adı Soyadı", "Sınıf/Şube", "Sınıf Seviyesi"])
+        ws.append(["1042", "Zeynep Demir", "9/A", 9])
+        ws.append(["2115", "Mehmet Kaya", "10/B", 10])
+        filename = "ogrenci_sablonu.xlsx"
 
     buf = BytesIO()
     wb.save(buf)
@@ -132,6 +163,102 @@ async def import_teachers(
     return ExcelImportResult(created=created, skipped=skipped, errors=errors)
 
 
+@router.post("/smart", response_model=SmartImportResult)
+async def smart_import_endpoint(
+    entity: Literal["teachers", "classes", "subjects", "exam_students"] = Query(...),
+    term_id: int = Query(...),
+    exam_id: int | None = Query(None),
+    source_preset: Literal["excel", "mebbis", "eokul"] = Query("excel"),
+    duplicate_mode: Literal["skip", "update"] = Query("skip"),
+    dry_run: bool = Query(False),
+    include_tc_no: bool = Query(False),
+    pasted_text: str | None = Form(None),
+    file: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+) -> SmartImportResult:
+    _ = source_preset  # Kaynak türü UI/denetim bağlamı için saklanır
+    if not dry_run:
+        ensure_term_writable(db, term_id)
+
+    content: bytes | None = None
+    filename: str | None = None
+    if file is not None:
+        content = await file.read()
+        filename = file.filename
+
+    try:
+        result = run_smart_import(
+            db,
+            entity=entity,
+            term_id=term_id,
+            exam_id=exam_id,
+            duplicate_mode=duplicate_mode,
+            dry_run=dry_run,
+            include_tc_no=include_tc_no,
+            content=content,
+            filename=filename,
+            pasted_text=pasted_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return SmartImportResult(**result)
+
+
+@router.post("/bilsa-pdf", response_model=BilsaImportResult)
+async def import_bilsa_pdf_endpoint(
+    term_name: str = Form("2026-2027 1. Dönem (Bilsa İçe Aktarım)"),
+    school_name: str = Form("Örnek Mesleki ve Teknik Anadolu Lisesi"),
+    ogretmen_sinif_listesi: UploadFile | None = File(None),
+    ogretmen_el_programi: UploadFile | None = File(None),
+    sinif_el_programi: UploadFile | None = File(None),
+    ogretmen_nobet_listesi: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+) -> BilsaImportResult:
+    uploads = {
+        "OgretmenSinifListesi.pdf": ogretmen_sinif_listesi,
+        "OgretmenElProgrami.pdf": ogretmen_el_programi,
+        "SinifElProgrami.pdf": sinif_el_programi,
+        "OgretmenNobetListesi.pdf": ogretmen_nobet_listesi,
+    }
+    if all(f is None for f in uploads.values()):
+        raise HTTPException(
+            status_code=400,
+            detail="En az bir Bilsa/Progmatic PDF belgesi yüklemelisiniz.",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="pars_bilsa_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        saved: dict[str, Path | None] = {}
+        for fname, up in uploads.items():
+            if up is None:
+                saved[fname] = None
+                continue
+            dest = tmp_path / fname
+            dest.write_bytes(await up.read())
+            saved[fname] = dest
+
+        try:
+            summary = import_bilsa_pdfs(
+                db,
+                term_name=term_name.strip() or "2026-2027 1. Dönem (Bilsa İçe Aktarım)",
+                school_name=school_name.strip() or "Örnek Mesleki ve Teknik Anadolu Lisesi",
+                sinif_list_pdf=saved["OgretmenSinifListesi.pdf"],
+                ogretmen_prog_pdf=saved["OgretmenElProgrami.pdf"],
+                sinif_prog_pdf=saved["SinifElProgrami.pdf"],
+                nobet_pdf=saved["OgretmenNobetListesi.pdf"],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Bilsa PDF içe aktarma hatası: {exc}",
+            ) from exc
+
+    return BilsaImportResult(**summary)
+
+
 @router.post("/classes", response_model=ExcelImportResult)
 async def import_classes(
     term_id: int = Query(...),
@@ -191,3 +318,99 @@ async def import_classes(
 
     db.commit()
     return ExcelImportResult(created=created, skipped=skipped, errors=errors)
+
+
+@router.post("/smart", response_model=SmartImportResult)
+async def smart_import_endpoint(
+    entity: Literal["teachers", "classes", "subjects", "exam_students"] = Query(...),
+    term_id: int = Query(...),
+    exam_id: int | None = Query(None),
+    source_preset: Literal["excel", "mebbis", "eokul"] = Query("excel"),
+    duplicate_mode: Literal["skip", "update"] = Query("skip"),
+    dry_run: bool = Query(False),
+    include_tc_no: bool = Query(False),
+    pasted_text: str | None = Form(None),
+    file: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+) -> SmartImportResult:
+    _ = source_preset  # Kaynak türü UI/denetim bağlamı için saklanır
+    if not dry_run:
+        ensure_term_writable(db, term_id)
+
+    content: bytes | None = None
+    filename: str | None = None
+    if file is not None:
+        content = await file.read()
+        filename = file.filename
+
+    try:
+        result = run_smart_import(
+            db,
+            entity=entity,
+            term_id=term_id,
+            exam_id=exam_id,
+            duplicate_mode=duplicate_mode,
+            dry_run=dry_run,
+            include_tc_no=include_tc_no,
+            content=content,
+            filename=filename,
+            pasted_text=pasted_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return SmartImportResult(**result)
+
+
+@router.post("/bilsa-pdf", response_model=BilsaImportResult)
+async def import_bilsa_pdf_endpoint(
+    term_name: str = Form("2026-2027 1. Dönem (Bilsa İçe Aktarım)"),
+    school_name: str = Form("Örnek Mesleki ve Teknik Anadolu Lisesi"),
+    ogretmen_sinif_listesi: UploadFile | None = File(None),
+    ogretmen_el_programi: UploadFile | None = File(None),
+    sinif_el_programi: UploadFile | None = File(None),
+    ogretmen_nobet_listesi: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+) -> BilsaImportResult:
+    uploads = {
+        "OgretmenSinifListesi.pdf": ogretmen_sinif_listesi,
+        "OgretmenElProgrami.pdf": ogretmen_el_programi,
+        "SinifElProgrami.pdf": sinif_el_programi,
+        "OgretmenNobetListesi.pdf": ogretmen_nobet_listesi,
+    }
+    if all(f is None for f in uploads.values()):
+        raise HTTPException(
+            status_code=400,
+            detail="En az bir Bilsa/Progmatic PDF belgesi yüklemelisiniz.",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="pars_bilsa_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        saved: dict[str, Path | None] = {}
+        for fname, up in uploads.items():
+            if up is None:
+                saved[fname] = None
+                continue
+            dest = tmp_path / fname
+            dest.write_bytes(await up.read())
+            saved[fname] = dest
+
+        try:
+            summary = import_bilsa_pdfs(
+                db,
+                term_name=term_name.strip() or "2026-2027 1. Dönem (Bilsa İçe Aktarım)",
+                school_name=school_name.strip() or "Örnek Mesleki ve Teknik Anadolu Lisesi",
+                sinif_list_pdf=saved["OgretmenSinifListesi.pdf"],
+                ogretmen_prog_pdf=saved["OgretmenElProgrami.pdf"],
+                sinif_prog_pdf=saved["SinifElProgrami.pdf"],
+                nobet_pdf=saved["OgretmenNobetListesi.pdf"],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Bilsa PDF içe aktarma hatası: {exc}",
+            ) from exc
+
+    return BilsaImportResult(**summary)

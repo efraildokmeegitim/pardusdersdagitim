@@ -3,14 +3,18 @@ import type {
   AcademicTerm,
   Assignment,
   AssignmentTeacher,
+  BilsaImportResult,
   Building,
   CalendarEvent,
   ClassRoom,
   Department,
   ExcelImportResult,
+  ImportEntity,
+  ImportSourcePreset,
   ProgramVersion,
   Room,
   SchoolSettings,
+  SmartImportResult,
   Subject,
   Teacher,
   TermSummaryStats,
@@ -387,8 +391,8 @@ export function seedTrHolidays(termId: number): Promise<CalendarEvent[]> {
   );
 }
 
-// --- Excel Import ---
-export function getImportTemplateUrl(entity: "teachers" | "classes"): string {
+// --- Excel & Akıllı İçe Aktarım ---
+export function getImportTemplateUrl(entity: ImportEntity): string {
   return `${API_BASE_URL}/api/import/template/${entity}`;
 }
 
@@ -406,6 +410,70 @@ export function importExcel(
       body: form,
     }
   );
+}
+
+export function smartImportData(params: {
+  entity: ImportEntity;
+  termId: number;
+  examId?: number | null;
+  sourcePreset: ImportSourcePreset;
+  duplicateMode: "skip" | "update";
+  dryRun: boolean;
+  includeTcNo?: boolean;
+  file?: File | null;
+  pastedText?: string;
+}): Promise<SmartImportResult> {
+  const qs = new URLSearchParams({
+    entity: params.entity,
+    term_id: String(params.termId),
+    source_preset: params.sourcePreset,
+    duplicate_mode: params.duplicateMode,
+    dry_run: String(params.dryRun),
+    include_tc_no: String(Boolean(params.includeTcNo)),
+  });
+  if (params.examId) {
+    qs.set("exam_id", String(params.examId));
+  }
+  const form = new FormData();
+  if (params.file) {
+    form.append("file", params.file);
+  }
+  if (params.pastedText && params.pastedText.trim()) {
+    form.append("pasted_text", params.pastedText);
+  }
+  return request<SmartImportResult>(`/api/import/smart?${qs.toString()}`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function importBilsaPdfs(params: {
+  termName: string;
+  schoolName: string;
+  ogretmenSinifListesi?: File | null;
+  ogretmenElProgrami?: File | null;
+  sinifElProgrami?: File | null;
+  ogretmenNobetListesi?: File | null;
+}): Promise<BilsaImportResult> {
+  const form = new FormData();
+  form.append("term_name", params.termName);
+  form.append("school_name", params.schoolName);
+  if (params.ogretmenSinifListesi) {
+    form.append("ogretmen_sinif_listesi", params.ogretmenSinifListesi);
+  }
+  if (params.ogretmenElProgrami) {
+    form.append("ogretmen_el_programi", params.ogretmenElProgrami);
+  }
+  if (params.sinifElProgrami) {
+    form.append("sinif_el_programi", params.sinifElProgrami);
+  }
+  if (params.ogretmenNobetListesi) {
+    form.append("ogretmen_nobet_listesi", params.ogretmenNobetListesi);
+  }
+  return request<BilsaImportResult>("/api/import/bilsa-pdf", {
+    method: "POST",
+    body: form,
+  });
 }
 
 // --- Timetable & OR-Tools Solver ---

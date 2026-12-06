@@ -420,8 +420,37 @@ class CalendarEventRead(OrmBase):
     ekders_effect: str
 
 
-# --- Excel Import ---
+# --- Excel & Smart Import ---
 class ExcelImportResult(BaseModel):
     created: int
     skipped: int
     errors: list[str]
+
+
+class SmartImportResult(BaseModel):
+    entity: Literal["teachers", "classes", "subjects", "exam_students"]
+    source_format: str
+    dry_run: bool
+    created: int
+    updated: int
+    skipped: int
+    detected_headers: list[str]
+    preview_rows: list[dict[str, Any]]
+    warnings: list[str]
+    errors: list[str]
+
+
+class BilsaImportResult(BaseModel):
+    term_id: int
+    version_id: int
+    buildings: int
+    departments: int
+    rooms: int
+    teachers: int
+    classes: int
+    subjects: int
+    assignments: int
+    timetable_slots: int
+    duty_locations: int
+    duty_assignments: int
+    warnings: list[str]

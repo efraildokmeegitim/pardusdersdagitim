@@ -180,3 +180,35 @@ export interface ExcelImportResult {
   skipped: number;
   errors: string[];
 }
+
+export type ImportEntity = "teachers" | "classes" | "subjects" | "exam_students";
+export type ImportSourcePreset = "excel" | "mebbis" | "eokul";
+
+export interface SmartImportResult {
+  entity: ImportEntity;
+  source_format: string;
+  dry_run: boolean;
+  created: number;
+  updated: number;
+  skipped: number;
+  detected_headers: string[];
+  preview_rows: Record<string, string | number>[];
+  warnings: string[];
+  errors: string[];
+}
+
+export interface BilsaImportResult {
+  term_id: number;
+  version_id: number;
+  buildings: number;
+  departments: number;
+  rooms: number;
+  teachers: number;
+  classes: number;
+  subjects: number;
+  assignments: number;
+  timetable_slots: number;
+  duty_locations: number;
+  duty_assignments: number;
+  warnings: string[];
+}

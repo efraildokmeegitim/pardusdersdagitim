@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -393,21 +394,40 @@ def _parse_duty_schedule(
     return locations_out, assignments
 
 
-def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
-    """ornekbelgeler klasöründeki 4 PDF belgesini okuyup POYS veritabanına aktarır."""
-    sinif_list_pdf = folder / "OgretmenSinifListesi.pdf"
-    ogretmen_prog_pdf = folder / "OgretmenElProgrami.pdf"
-    sinif_prog_pdf = folder / "SinifElProgrami (1).pdf"
-    nobet_pdf = folder / "OgretmenNobetListesi.pdf"
+def import_bilsa_pdfs(
+    db: Session,
+    *,
+    term_name: str = TERM_NAME,
+    school_name: str = SCHOOL_NAME,
+    sinif_list_pdf: Path | None = None,
+    ogretmen_prog_pdf: Path | None = None,
+    sinif_prog_pdf: Path | None = None,
+    nobet_pdf: Path | None = None,
+) -> dict[str, Any]:
+    """Verilen Bilsa/Progmatic PDF belgelerini (kısmi yükleme dahil) okuyup PARS veritabanına aktarır."""
+    provided = [p for p in (sinif_list_pdf, ogretmen_prog_pdf, sinif_prog_pdf, nobet_pdf) if p is not None]
+    if not provided:
+        raise ValueError("En az bir Bilsa/Progmatic PDF belgesi seçilmelidir.")
 
-    sinif_list_text = _extract_pdf_text(sinif_list_pdf)
-    ogretmen_prog_text = _extract_pdf_text(ogretmen_prog_pdf)
-    sinif_prog_text = _extract_pdf_text(sinif_prog_pdf)
-    nobet_text = _extract_pdf_text(nobet_pdf)
+    warnings: list[str] = []
+
+    def _read_opt(pdf_path: Path | None, label: str) -> str:
+        if pdf_path is None:
+            warnings.append(f"{label} yüklenmedi; ilgili bölüm atlandı.")
+            return ""
+        if not pdf_path.exists():
+            warnings.append(f"{label} dosyası bulunamadı; ilgili bölüm atlandı.")
+            return ""
+        return _extract_pdf_text(pdf_path)
+
+    sinif_list_text = _read_opt(sinif_list_pdf, "OgretmenSinifListesi.pdf")
+    ogretmen_prog_text = _read_opt(ogretmen_prog_pdf, "OgretmenElProgrami.pdf")
+    sinif_prog_text = _read_opt(sinif_prog_pdf, "SinifElProgrami.pdf")
+    nobet_text = _read_opt(nobet_pdf, "OgretmenNobetListesi.pdf")
 
     # İdempotentlik: Aynı isimdeki dönem varsa temizle
     existing = db.execute(
-        select(AcademicTerm).where(AcademicTerm.name == TERM_NAME)
+        select(AcademicTerm).where(AcademicTerm.name == term_name)
     ).scalar_one_or_none()
     if existing:
         db.delete(existing)
@@ -417,7 +437,7 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
         t.is_active = False
 
     term = AcademicTerm(
-        name=TERM_NAME,
+        name=term_name,
         start_date="2026-09-07",
         end_date="2027-01-22",
         is_active=True,
@@ -429,7 +449,7 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
     db.add(
         SchoolSettings(
             term_id=term.id,
-            school_name=SCHOOL_NAME,
+            school_name=school_name,
             school_type="MTAL",
             shift_mode="Normal",
             max_daily_periods=11,
@@ -441,10 +461,10 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
 
     version = ProgramVersion(
         term_id=term.id,
-        name="23.11.2026 Programı (Bilsa İçe Aktarım)",
-        effective_from="2026-11-23",
+        name="Bilsa PDF İçe Aktarım Programı",
+        effective_from="2026-09-07",
         status="active",
-        notes="ornekbelgeler klasöründeki Bilsa/Progmatic PDF çıktılarından içe aktarıldı.",
+        notes="Bilsa/Progmatic PDF çıktılarından içe aktarıldı.",
     )
     db.add(version)
     db.flush()
@@ -652,7 +672,10 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
             slot_count += 1
 
     # Nöbet Yerleri ve Nöbet Atamaları
-    loc_defs, duty_rows = _parse_duty_schedule(nobet_text, list(teacher_by_name.keys()))
+    if nobet_text.strip():
+        loc_defs, duty_rows = _parse_duty_schedule(nobet_text, list(teacher_by_name.keys()))
+    else:
+        loc_defs, duty_rows = [], []
     max_per_loc: dict[str, int] = defaultdict(lambda: 1)
     day_loc_counts: dict[tuple[int, str], int] = defaultdict(int)
     for d_idx, loc_name, _t_name in duty_rows:
@@ -697,6 +720,7 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
     db.commit()
     return {
         "term_id": term.id,
+        "version_id": version.id,
         "buildings": len(buildings),
         "departments": len(dept_by_code),
         "rooms": len(rooms),
@@ -707,7 +731,21 @@ def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, int]:
         "timetable_slots": slot_count,
         "duty_locations": len(loc_by_name),
         "duty_assignments": duty_count,
+        "warnings": warnings,
     }
+
+
+def import_ornekbelgeler(db: Session, folder: Path) -> dict[str, Any]:
+    """Klasördeki 4 Bilsa PDF belgesini okuyup PARS veritabanına aktarır."""
+    return import_bilsa_pdfs(
+        db,
+        term_name=TERM_NAME,
+        school_name=SCHOOL_NAME,
+        sinif_list_pdf=folder / "OgretmenSinifListesi.pdf",
+        ogretmen_prog_pdf=folder / "OgretmenElProgrami.pdf",
+        sinif_prog_pdf=folder / "SinifElProgrami (1).pdf",
+        nobet_pdf=folder / "OgretmenNobetListesi.pdf",
+    )
 
 
 def main() -> None:
