@@ -1,4 +1,4 @@
-export type CourseType = "DYK" | "Açık Lise / MAÖL";
+export type CourseType = "DYK" | "Açık Lise / MAÖL" | "Egzersiz";
 
 export interface CourseSessionItem {
   id: number;

@@ -21,7 +21,7 @@ from app.services.audit import record_audit
 router = APIRouter(prefix="/api/courses", tags=["DYK ve Açık Lise Kursları"])
 
 
-CourseType = Literal["DYK", "Açık Lise / MAÖL"]
+CourseType = Literal["DYK", "Açık Lise / MAÖL", "Egzersiz"]
 
 
 class CourseGroupCreate(BaseModel):

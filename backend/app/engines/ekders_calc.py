@@ -21,6 +21,7 @@ class LegislationParams:
     yl_bonus_pct: int = 7
     dr_bonus_pct: int = 20
     guidance_club_hours: int = 2
+    max_exercise_hours: int = 6
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any] | None) -> "LegislationParams":
@@ -40,6 +41,7 @@ class LegislationParams:
             yl_bonus_pct=int(raw.get("yl_bonus_pct", 7)),
             dr_bonus_pct=int(raw.get("dr_bonus_pct", 20)),
             guidance_club_hours=int(raw.get("guidance_club_hours", 2)),
+            max_exercise_hours=int(raw.get("max_exercise_hours", 6)),
         )
 
 
@@ -92,6 +94,7 @@ class TeacherEkDersInput:
     substitutions_by_date: dict[str, int] = field(default_factory=dict)
     dyk_hours_by_date: dict[str, int] = field(default_factory=dict)
     maol_hours_by_date: dict[str, int] = field(default_factory=dict)
+    exercise_hours_by_date: dict[str, int] = field(default_factory=dict)
     leaves: list[LeaveEntry] = field(default_factory=list)
     commissions: list[CommissionEntry] = field(default_factory=list)
 
@@ -202,6 +205,7 @@ def calculate_teacher_monthly_ekders(
         week_has_duty = False
         week_coord_days_worked = 0
         week_ikame = 0
+        week_exercise = 0
 
         for d in week_dates:
             wd = d.weekday()
@@ -233,14 +237,16 @@ def calculate_teacher_monthly_ekders(
 
             day_dyk = teacher.dyk_hours_by_date.get(d_str, 0)
             day_maol = teacher.maol_hours_by_date.get(d_str, 0)
+            day_ex = teacher.exercise_hours_by_date.get(d_str, 0)
 
-            # Hafta sonu (Cumartesi=5, Pazar=6): yalnızca DYK ve Açık Lise / MAÖL kursları
+            # Hafta sonu (Cumartesi=5, Pazar=6): yalnızca DYK, Açık Lise / MAÖL ve Egzersiz
             if wd > 4:
                 if cal_effect != "sadece_gorev":
                     res.dyk += day_dyk
                     week_night_actual += day_maol
-                    if day_dyk + day_maol > 0:
-                        res.daily_hours[str(d.day)] = day_dyk + day_maol
+                    week_exercise += day_ex
+                    if day_dyk + day_maol + day_ex > 0:
+                        res.daily_hours[str(d.day)] = day_dyk + day_maol + day_ex
                 continue
 
             week_worked_weekdays += 1
@@ -250,7 +256,8 @@ def calculate_teacher_monthly_ekders(
                 day_btr = btr_daily_weights.get(wd, 0)
                 res.btr_rehber_sabit += day_btr
                 res.dyk += day_dyk
-                res.daily_hours[str(d.day)] = day_btr + day_dyk
+                week_exercise += day_ex
+                res.daily_hours[str(d.day)] = day_btr + day_dyk + day_ex
                 continue
 
             # Fiilen girilen ders saatleri (saatlik sevk düşülerek)
@@ -272,6 +279,7 @@ def calculate_teacher_monthly_ekders(
                         day_daytime += 1
                 day_night += day_maol
                 res.dyk += day_dyk
+                week_exercise += day_ex
 
             week_day_actual += day_daytime
             week_night_actual += day_night
@@ -288,9 +296,11 @@ def calculate_teacher_monthly_ekders(
             day_ikame = teacher.substitutions_by_date.get(d_str, 0)
             week_ikame += day_ikame
 
-            res.daily_hours[str(d.day)] = day_daytime + day_night + day_ikame + day_dyk
+            res.daily_hours[str(d.day)] = day_daytime + day_night + day_ikame + day_dyk + day_ex
 
         if is_btr_or_counselor:
+            if teacher.exercise_hours_by_date:
+                res.egzersiz += min(week_exercise, params.max_exercise_hours)
             continue
 
         # Haftalık maaş karşılığı & 101 / 102 ayrımı
@@ -338,11 +348,14 @@ def calculate_teacher_monthly_ekders(
         if (teacher.has_class_guidance or teacher.has_club) and week_worked_weekdays > 0:
             res.rehberlik_kulup += params.guidance_club_hours
 
-        # DYK (oturum bazlı girilmemişse statik) ve Egzersiz
+        # DYK ve Egzersiz (oturum bazlı girilmişse haftalık max 6 saat tavanıyla)
+        if teacher.exercise_hours_by_date:
+            res.egzersiz += min(week_exercise, params.max_exercise_hours)
         if week_worked_weekdays == 5:
             if not teacher.dyk_hours_by_date:
                 res.dyk += teacher.dyk_hours
-            res.egzersiz += teacher.exercise_hours
+            if not teacher.exercise_hours_by_date:
+                res.egzersiz += teacher.exercise_hours
 
     # Sorumluluk / Beceri Sınavı komisyonları
     month_prefix = f"{year:04d}-{month:02d}-"

@@ -124,11 +124,11 @@ export function Courses({ selectedTerm }: CoursesProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-display font-bold tracking-tight">
-            DYK ve Açık Lise (MAÖL) Kursları
+            DYK, Açık Lise (MAÖL) ve Egzersiz Kursları
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Hafta içi ve hafta sonu (Cumartesi–Pazar) kurs oturumlarını yönetin;
-            DYK ve 102 MAÖL saatleri ek ders puantajına otomatik yansır.
+            Hafta içi ve hafta sonu DYK, Açık Lise ve bireysel Egzersiz (Satranç,
+            Spor, Kodlama — haftalık max 6s) oturumlarını yönetin.
           </p>
         </div>
 
@@ -140,9 +140,10 @@ export function Courses({ selectedTerm }: CoursesProps) {
             }
             className="px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium"
           >
-            <option value="ALL">Tümü (DYK + Açık Lise)</option>
+            <option value="ALL">Tümü (DYK + Açık Lise + Egzersiz)</option>
             <option value="DYK">Yalnızca DYK</option>
             <option value="Açık Lise / MAÖL">Yalnızca Açık Lise / MAÖL</option>
+            <option value="Egzersiz">Yalnızca Egzersiz</option>
           </select>
 
           <a
@@ -185,6 +186,7 @@ export function Courses({ selectedTerm }: CoursesProps) {
               >
                 <option value="DYK">DYK (Destekleme ve Yetiştirme)</option>
                 <option value="Açık Lise / MAÖL">Açık Lise / MAÖL</option>
+                <option value="Egzersiz">Egzersiz (Satranç, Spor, Kodlama vb.)</option>
               </select>
             </div>
             <div>
@@ -327,7 +329,9 @@ export function Courses({ selectedTerm }: CoursesProps) {
                   className={`px-2 py-0.5 rounded text-xs font-semibold ${
                     cg.course_type === "DYK"
                       ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                      : cg.course_type === "Egzersiz"
+                        ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)]"
+                        : "bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
                   }`}
                 >
                   {cg.course_type}

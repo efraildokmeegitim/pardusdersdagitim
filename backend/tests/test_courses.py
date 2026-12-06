@@ -107,3 +107,49 @@ def test_dyk_and_acik_lise_courses_conflict_ekders_and_pdf(client: TestClient) -
     pdf = client.get(f"/api/courses/pdf?term_id={term['id']}&course_type=ALL")
     assert pdf.status_code == 200
     assert pdf.content.startswith(b"%PDF-")
+
+
+def test_individual_exercise_course_capped_at_6h_weekly(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    teachers = client.get(f"/api/teachers?term_id={term['id']}").json()
+    gokhan = next(t for t in teachers if t["full_name"] == "Gökhan Polat")
+
+    ex = client.post(
+        "/api/courses",
+        json={
+            "term_id": term["id"],
+            "course_type": "Egzersiz",
+            "name": "Satranç Kulübü Egzersizi",
+            "subject_name": "Satranç",
+            "grade_level": 10,
+            "teacher_id": gokhan["id"],
+            "room_id": None,
+            "student_count": 16,
+            "start_date": "2026-11-02",
+            "end_date": "2026-11-08",
+        },
+    ).json()
+
+    # Aynı hafta içinde Çarşamba 3s + Cumartesi 4s = 7s -> MEB haftalık tavanı 6s uygulanmalı
+    assert (
+        client.post(
+            f"/api/courses/{ex['id']}/sessions",
+            json={"day": 2, "start_time": "16:00", "end_time": "18:30", "hours": 3},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/courses/{ex['id']}/sessions",
+            json={"day": 5, "start_time": "10:00", "end_time": "13:00", "hours": 4},
+        ).status_code
+        == 201
+    )
+
+    calc = client.post(
+        "/api/ekders/calculate",
+        json={"term_id": term["id"], "year": 2026, "month": 11},
+    )
+    assert calc.status_code == 200
+    gokhan_row = next(r for r in calc.json() if r["teacher_id"] == gokhan["id"])
+    assert gokhan_row["egzersiz"] == 6

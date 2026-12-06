@@ -318,6 +318,7 @@ def calculate_monthly_ekders_endpoint(
     )
     teacher_dyk_by_date: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     teacher_maol_by_date: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    teacher_ex_by_date: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
     for day_num in range(1, num_days + 1):
         d = date(payload.year, payload.month, day_num)
@@ -332,6 +333,8 @@ def calculate_monthly_ekders_endpoint(
                 if sess.day == wd:
                     if cg.course_type == "DYK":
                         teacher_dyk_by_date[cg.teacher_id][d_str] += sess.hours
+                    elif cg.course_type == "Egzersiz":
+                        teacher_ex_by_date[cg.teacher_id][d_str] += sess.hours
                     else:
                         teacher_maol_by_date[cg.teacher_id][d_str] += sess.hours
 
@@ -371,6 +374,7 @@ def calculate_monthly_ekders_endpoint(
             substitutions_by_date=dict(subs_by_teacher_date.get(t.id, {})),
             dyk_hours_by_date=dict(teacher_dyk_by_date.get(t.id, {})),
             maol_hours_by_date=dict(teacher_maol_by_date.get(t.id, {})),
+            exercise_hours_by_date=dict(teacher_ex_by_date.get(t.id, {})),
             leaves=leaves_by_teacher.get(t.id, []),
             commissions=comms_by_teacher.get(t.id, []),
         )
