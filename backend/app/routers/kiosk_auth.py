@@ -13,6 +13,7 @@ from app.models.core import (
     Announcement,
     AuditLog,
     BellAnnouncement,
+    BellDaySchedule,
     BellProfile,
     BellSettings,
     CalendarEvent,
@@ -305,9 +306,35 @@ def get_kiosk_board(
             }
             for p in bell_profiles
         ]
-        resolved = resolve_daily_profile(prof_dicts, cfg_dict, d_str, holiday_dates)
+        day_rows = (
+            db.execute(
+                select(BellDaySchedule)
+                .where(BellDaySchedule.term_id == term.id)
+                .order_by(BellDaySchedule.weekday)
+            )
+            .scalars()
+            .all()
+        )
+        day_dicts = (
+            [
+                {
+                    "id": d.id,
+                    "weekday": d.weekday,
+                    "label": d.label,
+                    "is_enabled": d.is_enabled,
+                    "student_bell_offset_min": d.student_bell_offset_min,
+                    "slots": list(d.slots or []),
+                }
+                for d in day_rows
+            ]
+            if day_rows
+            else None
+        )
+        resolved = resolve_daily_profile(
+            prof_dicts, cfg_dict, d_str, holiday_dates, day_schedules=day_dicts
+        )
         if resolved["profile"]:
-            active_bell_profile = resolved["profile"]["name"]
+            active_bell_profile = resolved["profile"].get("name") or resolved["profile"].get("label")
             bells = [
                 {
                     "period": s["period"],

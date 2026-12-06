@@ -165,13 +165,50 @@ class BellSoundItem(BaseModel):
     size_bytes: int | None = None
 
 
+class BellDayScheduleOut(BaseModel):
+    id: int
+    term_id: int
+    weekday: int
+    label: str
+    is_enabled: bool
+    student_bell_offset_min: int
+    slots: list[dict[str, Any]]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class BellDayScheduleUpdate(BaseModel):
+    label: str | None = Field(default=None, max_length=80)
+    is_enabled: bool | None = None
+    student_bell_offset_min: int | None = Field(default=None, ge=0, le=15)
+    slots: list[BellSlotItem] | None = None
+
+
+class CopyDayScheduleRequest(BaseModel):
+    target_weekdays: list[int] = Field(min_length=1)
+    copy_enabled: bool = True
+
+
+class ShiftDayScheduleRequest(BaseModel):
+    delta_minutes: int = Field(ge=-180, le=180)
+
+
+class ApplyProfileToDaysRequest(BaseModel):
+    profile_id: int
+    target_weekdays: list[int] = Field(min_length=1)
+    enable_days: bool = True
+
+
 class BellOverviewOut(BaseModel):
     term_id: int
     target_date: str
     weekday: int
     settings: BellSettingsOut
     profiles: list[BellProfileOut]
+    day_schedules: list[BellDayScheduleOut]
     active_profile: BellProfileOut | None
+    active_day_name: str | None = None
+    active_schedule_name: str | None = None
     is_override: bool
     is_silent_day: bool
     silent_reason: str | None

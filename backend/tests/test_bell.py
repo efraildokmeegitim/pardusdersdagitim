@@ -11,6 +11,7 @@ from app.engines.bell_engine import (
     expand_daily_events,
     generate_bell_slots,
     resolve_daily_profile,
+    shift_bell_slots,
 )
 from app.main import app
 
@@ -151,14 +152,48 @@ def test_bell_api_end_to_end(client: TestClient) -> None:
     term = client.post("/api/terms/seed-demo").json()
     term_id = term["id"]
 
-    # Overview varsayılan 4 profili otomatik oluşturmalı
+    # Overview varsayılan 4 profili ve 7 günlük programı otomatik oluşturmalı
     ov = client.get(f"/api/bell/overview?term_id={term_id}&target_date=2026-12-07")
     assert ov.status_code == 200
     data = ov.json()
     assert len(data["profiles"]) == 4
-    assert data["active_profile"]["profile_type"] == "normal"
+    assert len(data["day_schedules"]) == 7
+    assert data["active_day_name"] == "Pazartesi"
     assert len(data["today_schedule"]) > 0
     assert len(data["sounds"]) >= 8
+
+    # Günlük program düzenleme, kaydırma ve diğer günlere kopyalama
+    mon_slots = generate_bell_slots("09:00", 5, 40, 10, None, 0)
+    upd_mon = client.put(
+        f"/api/bell/days/0?term_id={term_id}",
+        json={"label": "Pazartesi Kış", "is_enabled": True, "slots": mon_slots},
+    )
+    assert upd_mon.status_code == 200
+    assert upd_mon.json()["slots"][0]["start"] == "09:00"
+
+    shifted = client.post(
+        f"/api/bell/days/0/shift?term_id={term_id}",
+        json={"delta_minutes": 15},
+    )
+    assert shifted.status_code == 200
+    assert shifted.json()["slots"][0]["start"] == "09:15"
+
+    copied = client.post(
+        f"/api/bell/days/0/copy?term_id={term_id}",
+        json={"target_weekdays": [1, 2, 5], "copy_enabled": True},
+    )
+    assert copied.status_code == 200
+    days_after = {d["weekday"]: d for d in copied.json()}
+    assert days_after[1]["slots"][0]["start"] == "09:15"
+    assert days_after[2]["slots"][0]["start"] == "09:15"
+    # Cumartesi (5) artık açık ve Pazartesi saatlerini almış olmalı
+    assert days_after[5]["is_enabled"] is True
+    assert days_after[5]["slots"][0]["start"] == "09:15"
+
+    # Kiosk Cumartesi DYK gününü de göstermeli (2026-12-05 Cumartesi)
+    kiosk_sat = client.get("/api/kiosk/board?date=2026-12-05")
+    assert kiosk_sat.status_code == 200
+    assert len(kiosk_sat.json()["bell_events"]) > 0
 
     # Yeni profil oluştur & okul ayarlarına aktar
     created_prof = client.post(
@@ -215,5 +250,24 @@ def test_bell_api_end_to_end(client: TestClient) -> None:
     kiosk = client.get("/api/kiosk/board?date=2026-12-07")
     assert kiosk.status_code == 200
     kdata = kiosk.json()
-    assert kdata["active_bell_profile"] == "Normal Ders (Pzt-Per)"
+    assert kdata["active_bell_profile"] == "Pazartesi Kış"
     assert len(kdata["bell_events"]) > 0
+
+
+def test_shift_and_resolve_day_schedules() -> None:
+    slots = generate_bell_slots("08:30", 2, 40, 10, None, 0)
+    shifted = shift_bell_slots(slots, -10)
+    assert shifted[0]["start"] == "08:20"
+    assert shifted[0]["end"] == "09:00"
+
+    day_schedules = [
+        {"weekday": 0, "label": "Pzt", "is_enabled": True, "slots": shifted},
+        {"weekday": 2, "label": "Çar", "is_enabled": False, "slots": []},
+        {"weekday": 5, "label": "Cmt DYK", "is_enabled": True, "slots": slots},
+    ]
+    res_sat = resolve_daily_profile([], {}, "2026-12-05", set(), day_schedules=day_schedules)
+    assert res_sat["is_silent_day"] is False
+    assert res_sat["profile"]["label"] == "Cmt DYK"
+
+    res_wed = resolve_daily_profile([], {}, "2026-12-09", set(), day_schedules=day_schedules)
+    assert res_wed["is_silent_day"] is True

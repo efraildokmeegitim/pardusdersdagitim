@@ -16,11 +16,13 @@ from app.engines.bell_engine import (
     expand_daily_events,
     generate_bell_slots,
     resolve_daily_profile,
+    shift_bell_slots,
     try_play_server_audio,
 )
 from app.models import (
     AcademicTerm,
     BellAnnouncement,
+    BellDaySchedule,
     BellLog,
     BellProfile,
     BellSettings,
@@ -28,9 +30,12 @@ from app.models import (
     SchoolSettings,
 )
 from app.schemas.bell import (
+    ApplyProfileToDaysRequest,
     BellAnnouncementCreate,
     BellAnnouncementOut,
     BellAnnouncementUpdate,
+    BellDayScheduleOut,
+    BellDayScheduleUpdate,
     BellLogOut,
     BellOverviewOut,
     BellProfileCreate,
@@ -40,7 +45,9 @@ from app.schemas.bell import (
     BellSettingsUpdate,
     BellSoundItem,
     BellTriggerRequest,
+    CopyDayScheduleRequest,
     GenerateSlotsRequest,
+    ShiftDayScheduleRequest,
 )
 
 router = APIRouter(prefix="/api/bell", tags=["Okul Zili"])
@@ -90,9 +97,20 @@ def _convert_school_bells_to_slots(
     return slots
 
 
+_DEFAULT_DAY_NAMES = [
+    "Pazartesi",
+    "Salı",
+    "Çarşamba",
+    "Perşembe",
+    "Cuma (Öğle Arası Uzun)",
+    "Cumartesi (DYK / Kurs)",
+    "Pazar",
+]
+
+
 def _ensure_term_bell_defaults(
     db: Session, term_id: int
-) -> tuple[BellSettings, list[BellProfile]]:
+) -> tuple[BellSettings, list[BellProfile], list[BellDaySchedule]]:
     term = db.get(AcademicTerm, term_id)
     if not term:
         raise HTTPException(status_code=404, detail="Dönem bulunamadı.")
@@ -105,6 +123,21 @@ def _ensure_term_bell_defaults(
         db.add(bell_cfg)
         db.flush()
 
+    school = db.execute(
+        select(SchoolSettings).where(SchoolSettings.term_id == term_id)
+    ).scalar_one_or_none()
+    max_p = school.max_daily_periods if school else 10
+    mon_thu = (
+        _convert_school_bells_to_slots(school.bell_schedule_mon_thu, min(max_p, 12), 5)
+        if school and school.bell_schedule_mon_thu
+        else generate_bell_slots("08:30", 8, 40, 10, 5, 45)
+    )
+    fri = (
+        _convert_school_bells_to_slots(school.bell_schedule_fri, min(max_p, 12), 5)
+        if school and school.bell_schedule_fri
+        else generate_bell_slots("08:30", 8, 40, 10, 5, 75)
+    )
+
     profiles = (
         db.execute(
             select(BellProfile)
@@ -116,20 +149,6 @@ def _ensure_term_bell_defaults(
     )
 
     if not profiles:
-        school = db.execute(
-            select(SchoolSettings).where(SchoolSettings.term_id == term_id)
-        ).scalar_one_or_none()
-        max_p = school.max_daily_periods if school else 10
-        mon_thu = (
-            _convert_school_bells_to_slots(school.bell_schedule_mon_thu, min(max_p, 12), 5)
-            if school and school.bell_schedule_mon_thu
-            else generate_bell_slots("08:30", 8, 40, 10, 5, 45)
-        )
-        fri = (
-            _convert_school_bells_to_slots(school.bell_schedule_fri, min(max_p, 12), 5)
-            if school and school.bell_schedule_fri
-            else generate_bell_slots("08:30", 8, 40, 10, 5, 75)
-        )
         defaults = [
             BellProfile(
                 term_id=term_id,
@@ -169,7 +188,7 @@ def _ensure_term_bell_defaults(
             ),
         ]
         db.add_all(defaults)
-        db.commit()
+        db.flush()
         profiles = (
             db.execute(
                 select(BellProfile)
@@ -179,10 +198,56 @@ def _ensure_term_bell_defaults(
             .scalars()
             .all()
         )
+
+    day_schedules = (
+        db.execute(
+            select(BellDaySchedule)
+            .where(BellDaySchedule.term_id == term_id)
+            .order_by(BellDaySchedule.weekday)
+        )
+        .scalars()
+        .all()
+    )
+    if not day_schedules:
+        day_rows = []
+        for wd in range(7):
+            if wd <= 3:
+                slots = [dict(s) for s in mon_thu]
+                enabled = True
+            elif wd == 4:
+                slots = [dict(s) for s in fri]
+                enabled = True
+            elif wd == 5:
+                slots = generate_bell_slots("09:00", 6, 40, 10, None, 0)
+                enabled = False
+            else:
+                slots = generate_bell_slots("09:00", 4, 40, 10, None, 0)
+                enabled = False
+            day_rows.append(
+                BellDaySchedule(
+                    term_id=term_id,
+                    weekday=wd,
+                    label=_DEFAULT_DAY_NAMES[wd],
+                    is_enabled=enabled,
+                    student_bell_offset_min=2,
+                    slots=slots,
+                )
+            )
+        db.add_all(day_rows)
+        db.commit()
+        day_schedules = (
+            db.execute(
+                select(BellDaySchedule)
+                .where(BellDaySchedule.term_id == term_id)
+                .order_by(BellDaySchedule.weekday)
+            )
+            .scalars()
+            .all()
+        )
     else:
         db.commit()
 
-    return bell_cfg, list(profiles)
+    return bell_cfg, list(profiles), list(day_schedules)
 
 
 def _list_all_sounds() -> list[BellSoundItem]:
@@ -256,6 +321,18 @@ def _is_currently_muted(mute_until: str | None) -> bool:
         return False
 
 
+def _day_to_dict(d: BellDaySchedule) -> dict[str, Any]:
+    return {
+        "id": d.id,
+        "term_id": d.term_id,
+        "weekday": d.weekday,
+        "label": d.label,
+        "is_enabled": d.is_enabled,
+        "student_bell_offset_min": d.student_bell_offset_min,
+        "slots": list(d.slots or []),
+    }
+
+
 @router.get("/overview", response_model=BellOverviewOut)
 def get_bell_overview(
     term_id: int = Query(...),
@@ -268,7 +345,7 @@ def get_bell_overview(
     except ValueError:
         raise HTTPException(status_code=400, detail="Geçersiz tarih formatı (YYYY-AA-GG).")
 
-    bell_cfg, profiles = _ensure_term_bell_defaults(db, term_id)
+    bell_cfg, profiles, day_schedules = _ensure_term_bell_defaults(db, term_id)
 
     holiday_rows = (
         db.execute(
@@ -286,7 +363,10 @@ def get_bell_overview(
 
     settings_dict = _settings_to_dict(bell_cfg)
     profiles_dict = [_profile_to_dict(p) for p in profiles]
-    resolved = resolve_daily_profile(profiles_dict, settings_dict, d_str, holiday_dates)
+    days_dict = [_day_to_dict(d) for d in day_schedules]
+    resolved = resolve_daily_profile(
+        profiles_dict, settings_dict, d_str, holiday_dates, day_schedules=days_dict
+    )
 
     anns = (
         db.execute(
@@ -342,8 +422,13 @@ def get_bell_overview(
 
     active_prof_orm = (
         next((p for p in profiles if p.id == active_prof["id"]), None)
-        if active_prof
+        if active_prof and "profile_type" in active_prof
         else None
+    )
+    active_schedule_name = (
+        active_prof_orm.name
+        if active_prof_orm
+        else (active_prof.get("label") if active_prof else None)
     )
 
     return BellOverviewOut(
@@ -352,9 +437,12 @@ def get_bell_overview(
         weekday=weekday,
         settings=BellSettingsOut.model_validate(bell_cfg),
         profiles=[BellProfileOut.model_validate(p) for p in profiles],
+        day_schedules=[BellDayScheduleOut.model_validate(d) for d in day_schedules],
         active_profile=BellProfileOut.model_validate(active_prof_orm)
         if active_prof_orm
         else None,
+        active_day_name=active_prof.get("label") if active_prof else None,
+        active_schedule_name=active_schedule_name,
         is_override=resolved["is_override"],
         is_silent_day=resolved["is_silent_day"],
         silent_reason=resolved["silent_reason"],
@@ -373,7 +461,7 @@ def update_bell_settings(
     term_id: int = Query(...),
     db: Session = Depends(get_db),
 ):
-    bell_cfg, _ = _ensure_term_bell_defaults(db, term_id)
+    bell_cfg, *_ = _ensure_term_bell_defaults(db, term_id)
     data = payload.model_dump(exclude_unset=True)
 
     if data.pop("clear_override", False):
@@ -594,7 +682,7 @@ def trigger_bell(
     term_id: int = Query(...),
     db: Session = Depends(get_db),
 ):
-    bell_cfg, _ = _ensure_term_bell_defaults(db, term_id)
+    bell_cfg, *_ = _ensure_term_bell_defaults(db, term_id)
     log = BellLog(
         term_id=term_id,
         event_type=payload.event_type,
@@ -643,3 +731,122 @@ def clear_bell_logs(term_id: int = Query(...), db: Session = Depends(get_db)):
     db.execute(delete(BellLog).where(BellLog.term_id == term_id))
     db.commit()
     return {"cleared": True}
+
+
+def _get_day_row(db: Session, term_id: int, weekday: int) -> BellDaySchedule:
+    if weekday < 0 or weekday > 6:
+        raise HTTPException(status_code=400, detail="Gün değeri 0 ile 6 arasında olmalıdır.")
+    _, _, day_schedules = _ensure_term_bell_defaults(db, term_id)
+    row = next((d for d in day_schedules if d.weekday == weekday), None)
+    if not row:
+        raise HTTPException(status_code=404, detail="Günlük zil programı bulunamadı.")
+    return row
+
+
+@router.put("/days/{weekday}", response_model=BellDayScheduleOut)
+def update_day_schedule(
+    weekday: int,
+    payload: BellDayScheduleUpdate,
+    term_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    row = _get_day_row(db, term_id, weekday)
+    data = payload.model_dump(exclude_unset=True)
+    if "slots" in data and data["slots"] is not None:
+        data["slots"] = [
+            s.model_dump() if hasattr(s, "model_dump") else s for s in data["slots"]
+        ]
+    for key, val in data.items():
+        if hasattr(row, key):
+            setattr(row, key, val)
+    db.commit()
+    db.refresh(row)
+    return BellDayScheduleOut.model_validate(row)
+
+
+@router.post("/days/apply-profile", response_model=list[BellDayScheduleOut])
+def apply_profile_to_days(
+    payload: ApplyProfileToDaysRequest,
+    term_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    _, profiles, day_schedules = _ensure_term_bell_defaults(db, term_id)
+    prof = next((p for p in profiles if p.id == payload.profile_id), None)
+    if not prof:
+        raise HTTPException(status_code=404, detail="Zil profili bulunamadı.")
+
+    target_set = {w for w in payload.target_weekdays if 0 <= w <= 6}
+    for d in day_schedules:
+        if d.weekday in target_set:
+            d.slots = [dict(s) for s in (prof.slots or [])]
+            d.student_bell_offset_min = prof.student_bell_offset_min
+            if payload.enable_days:
+                d.is_enabled = True
+    db.commit()
+    return [BellDayScheduleOut.model_validate(d) for d in day_schedules]
+
+
+@router.post("/days/{source_weekday}/copy", response_model=list[BellDayScheduleOut])
+def copy_day_schedule(
+    source_weekday: int,
+    payload: CopyDayScheduleRequest,
+    term_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    if source_weekday < 0 or source_weekday > 6:
+        raise HTTPException(status_code=400, detail="Kaynak gün 0 ile 6 arasında olmalıdır.")
+    _, _, day_schedules = _ensure_term_bell_defaults(db, term_id)
+    src = next((d for d in day_schedules if d.weekday == source_weekday), None)
+    if not src:
+        raise HTTPException(status_code=404, detail="Kaynak gün bulunamadı.")
+
+    target_set = {w for w in payload.target_weekdays if 0 <= w <= 6 and w != source_weekday}
+    for d in day_schedules:
+        if d.weekday in target_set:
+            d.slots = [dict(s) for s in (src.slots or [])]
+            d.student_bell_offset_min = src.student_bell_offset_min
+            if payload.copy_enabled:
+                d.is_enabled = src.is_enabled
+    db.commit()
+    return [BellDayScheduleOut.model_validate(d) for d in day_schedules]
+
+
+@router.post("/days/{weekday}/shift", response_model=BellDayScheduleOut)
+def shift_day_schedule(
+    weekday: int,
+    payload: ShiftDayScheduleRequest,
+    term_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    row = _get_day_row(db, term_id, weekday)
+    row.slots = shift_bell_slots(list(row.slots or []), payload.delta_minutes)
+    db.commit()
+    db.refresh(row)
+    return BellDayScheduleOut.model_validate(row)
+
+
+@router.post("/days/{weekday}/sync-school")
+def sync_day_to_school_settings(
+    weekday: int,
+    term_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    row = _get_day_row(db, term_id, weekday)
+    school = db.execute(
+        select(SchoolSettings).where(SchoolSettings.term_id == term_id)
+    ).scalar_one_or_none()
+    if not school:
+        raise HTTPException(status_code=404, detail="Okul ayarları bulunamadı.")
+
+    converted = [
+        {"period": s["period"], "start": s["start"], "end": s["end"]}
+        for s in (row.slots or [])
+    ]
+    if weekday == 4:
+        school.bell_schedule_fri = converted
+        target_field = "bell_schedule_fri"
+    else:
+        school.bell_schedule_mon_thu = converted
+        target_field = "bell_schedule_mon_thu"
+    db.commit()
+    return {"synced": True, "target": target_field, "count": len(converted)}

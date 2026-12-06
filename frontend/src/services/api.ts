@@ -72,6 +72,7 @@ import type {
 } from "../types/exams";
 import type {
   BellAnnouncement,
+  BellDaySchedule,
   BellLog,
   BellOverview,
   BellProfile,
@@ -1242,4 +1243,81 @@ export function listBellLogs(termId: number, limit = 50): Promise<BellLog[]> {
 
 export function clearBellLogs(termId: number): Promise<void> {
   return request<void>(`/api/bell/logs?term_id=${termId}`, { method: "DELETE" });
+}
+
+export function updateBellDaySchedule(
+  termId: number,
+  weekday: number,
+  payload: Partial<{
+    label: string;
+    is_enabled: boolean;
+    student_bell_offset_min: number;
+    slots: BellSlotItem[];
+  }>
+): Promise<BellDaySchedule> {
+  return request<BellDaySchedule>(`/api/bell/days/${weekday}?term_id=${termId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function copyBellDaySchedule(
+  termId: number,
+  sourceWeekday: number,
+  targetWeekdays: number[],
+  copyEnabled = true
+): Promise<BellDaySchedule[]> {
+  return request<BellDaySchedule[]>(
+    `/api/bell/days/${sourceWeekday}/copy?term_id=${termId}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        target_weekdays: targetWeekdays,
+        copy_enabled: copyEnabled,
+      }),
+    }
+  );
+}
+
+export function shiftBellDaySchedule(
+  termId: number,
+  weekday: number,
+  deltaMinutes: number
+): Promise<BellDaySchedule> {
+  return request<BellDaySchedule>(
+    `/api/bell/days/${weekday}/shift?term_id=${termId}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ delta_minutes: deltaMinutes }),
+    }
+  );
+}
+
+export function applyBellProfileToDays(
+  termId: number,
+  profileId: number,
+  targetWeekdays: number[],
+  enableDays = true
+): Promise<BellDaySchedule[]> {
+  return request<BellDaySchedule[]>(
+    `/api/bell/days/apply-profile?term_id=${termId}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        profile_id: profileId,
+        target_weekdays: targetWeekdays,
+        enable_days: enableDays,
+      }),
+    }
+  );
+}
+
+export function syncBellDayToSchool(
+  termId: number,
+  weekday: number
+): Promise<{ synced: boolean; target: string; count: number }> {
+  return request<{ synced: boolean; target: string; count: number }>(
+    `/api/bell/days/${weekday}/sync-school?term_id=${termId}`,
+    { method: "POST" }
+  );
 }

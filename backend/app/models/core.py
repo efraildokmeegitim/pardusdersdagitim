@@ -754,3 +754,17 @@ class BellLog(Base):
     sound_key: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     profile_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     source: Mapped[str] = mapped_column(String(20), default="auto", nullable=False)
+
+
+class BellDaySchedule(Base):
+    __tablename__ = "bell_day_schedules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    weekday: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    student_bell_offset_min: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    slots: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)

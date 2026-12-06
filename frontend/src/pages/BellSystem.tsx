@@ -6,8 +6,10 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Copy,
   Flag,
   History,
+  Layers,
   Megaphone,
   Music,
   PauseCircle,
@@ -28,23 +30,25 @@ import type { AcademicTerm } from "../types/definitions";
 import type {
   BellAnnouncement,
   BellDailyEvent,
+  BellDaySchedule,
   BellOverview,
-  BellProfile,
   BellSlotItem,
 } from "../types/bell";
 import {
+  applyBellProfileToDays,
   clearBellLogs,
+  copyBellDaySchedule,
   createBellAnnouncement,
   createBellProfile,
   deleteBellAnnouncement,
-  deleteBellProfile,
   deleteBellSound,
   generateBellSlots,
   getBellOverview,
-  syncBellProfileToSchool,
+  shiftBellDaySchedule,
+  syncBellDayToSchool,
   triggerBell,
   updateBellAnnouncement,
-  updateBellProfile,
+  updateBellDaySchedule,
   updateBellSettings,
   uploadBellSound,
 } from "../services/api";
@@ -70,7 +74,19 @@ const WEEKDAY_LABELS = [
   { day: 2, short: "Çar", full: "Çarşamba" },
   { day: 3, short: "Per", full: "Perşembe" },
   { day: 4, short: "Cum", full: "Cuma" },
+  { day: 5, short: "Cmt", full: "Cumartesi" },
+  { day: 6, short: "Paz", full: "Pazar" },
 ];
+
+function minToHhmm(totalMin: number): string {
+  const clamped = ((totalMin % (24 * 60)) + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
+
+function hhmmToMin(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
 
 function formatCountdown(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
@@ -139,9 +155,11 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
   const [audioReady, setAudioReady] = useState(() => isAudioUnlocked());
   const lastFiredRef = useRef<Set<string>>(new Set());
 
-  // Profil düzenleme state
-  const [editingProfileId, setEditingProfileId] = useState<number | null>(null);
-  const [draftProfile, setDraftProfile] = useState<BellProfile | null>(null);
+  // 7 Günlük Program düzenleme state
+  const [selectedWeekday, setSelectedWeekday] = useState<number>(0);
+  const [draftDay, setDraftDay] = useState<BellDaySchedule | null>(null);
+  const [copyTargets, setCopyTargets] = useState<number[]>([1, 2, 3]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<number | "">("");
   const [newProfileName, setNewProfileName] = useState("");
 
   // Otomatik saat üretici state
@@ -169,12 +187,13 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
     try {
       const data = await getBellOverview(termId);
       setOverview(data);
+      setSelectedWeekday((prev) =>
+        prev >= 0 && prev <= 6 ? prev : data.weekday
+      );
       if (data.profiles.length > 0) {
-        setEditingProfileId((prev) => {
-          const exists = data.profiles.some((p) => p.id === prev);
-          if (exists && prev !== null) return prev;
-          return data.active_profile?.id ?? data.profiles[0].id;
-        });
+        setSelectedTemplateId((prev) =>
+          prev === "" ? data.profiles[0].id : prev
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Zil verileri yüklenemedi.");
@@ -187,15 +206,17 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
     void loadOverview();
   }, [loadOverview]);
 
-  // Seçili profil değişince taslağı güncelle
+  // Seçili gün değişince taslağı güncelle
   useEffect(() => {
-    if (!overview || editingProfileId === null) {
-      setDraftProfile(null);
+    if (!overview) {
+      setDraftDay(null);
       return;
     }
-    const found = overview.profiles.find((p) => p.id === editingProfileId);
-    setDraftProfile(found ? structuredClone(found) : null);
-  }, [overview, editingProfileId]);
+    const found = overview.day_schedules.find(
+      (d) => d.weekday === selectedWeekday
+    );
+    setDraftDay(found ? structuredClone(found) : null);
+  }, [overview, selectedWeekday]);
 
   // Canlı saat & Otomatik Zil Zamanlayıcı Motoru (1 sn tick)
   useEffect(() => {
@@ -236,7 +257,10 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                 event_type: ev.event_type,
                 label: ev.label,
                 sound_key: ev.sound_key,
-                profile_name: overview.active_profile?.name ?? "",
+                profile_name:
+                  overview.active_schedule_name ??
+                  overview.active_profile?.name ??
+                  "",
                 source: "auto",
               }).then(() => {
                 void loadOverview();
@@ -254,7 +278,10 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
       ) {
         const nowSec =
           current.getHours() * 3600 + current.getMinutes() * 60 + ss;
-        const slots = overview.active_profile?.slots ?? [];
+        const activeDaySlots =
+          overview.day_schedules.find((d) => d.weekday === overview.weekday)
+            ?.slots ?? [];
+        const slots = overview.active_profile?.slots ?? activeDaySlots;
         let inBreakNow = false;
         for (let i = 0; i < slots.length - 1; i++) {
           const endSec = hhmmToSec(slots[i].end);
@@ -380,37 +407,28 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
     );
   };
 
-  const handleCreateProfile = async () => {
-    if (!termId || !newProfileName.trim()) return;
+  const handleSaveCurrentDayAsTemplate = async () => {
+    if (!termId || !newProfileName.trim() || !draftDay) return;
     try {
       const created = await createBellProfile(termId, {
         name: newProfileName.trim(),
         profile_type: "custom",
         weekdays: [],
         is_active: true,
-        student_bell_offset_min: 2,
-        slots:
-          draftProfile?.slots ??
-          (await generateBellSlots({
-            start_hhmm: "08:30",
-            period_count: 8,
-            lesson_min: 40,
-            break_min: 10,
-            lunch_after_period: 5,
-            lunch_min: 45,
-          })).slots,
+        student_bell_offset_min: draftDay.student_bell_offset_min,
+        slots: draftDay.slots,
       });
       setNewProfileName("");
-      setEditingProfileId(created.id);
-      setMessage(`"${created.name}" profili oluşturuldu.`);
+      setSelectedTemplateId(created.id);
+      setMessage(`"${created.name}" hazır şablon olarak kaydedildi.`);
       await loadOverview();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Profil oluşturulamadı.");
+      setError(e instanceof Error ? e.message : "Şablon oluşturulamadı.");
     }
   };
 
   const handleGenerateSlotsIntoDraft = async () => {
-    if (!draftProfile) return;
+    if (!draftDay) return;
     try {
       const res = await generateBellSlots({
         start_hhmm: genStart,
@@ -420,41 +438,141 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
         lunch_after_period: genLunchAfter > 0 ? genLunchAfter : null,
         lunch_min: genLunchMin,
       });
-      setDraftProfile({ ...draftProfile, slots: res.slots });
-      setMessage("Saatler otomatik olarak üretildi. Kaydetmeyi unutmayın.");
+      setDraftDay({ ...draftDay, slots: res.slots });
+      setMessage("Saatler otomatik olarak üretildi. Kaydedin veya diğer günlere uygulayın.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Saatler üretilemedi.");
     }
   };
 
-  const handleSaveDraftProfile = async () => {
-    if (!draftProfile) return;
+  const handleSaveDraftDay = async () => {
+    if (!termId || !draftDay) return;
     try {
-      await updateBellProfile(draftProfile.id, {
-        name: draftProfile.name,
-        profile_type: draftProfile.profile_type,
-        weekdays: draftProfile.weekdays,
-        is_active: draftProfile.is_active,
-        student_bell_offset_min: draftProfile.student_bell_offset_min,
-        slots: draftProfile.slots,
+      await updateBellDaySchedule(termId, draftDay.weekday, {
+        label: draftDay.label,
+        is_enabled: draftDay.is_enabled,
+        student_bell_offset_min: draftDay.student_bell_offset_min,
+        slots: draftDay.slots,
       });
-      setMessage(`"${draftProfile.name}" profili kaydedildi.`);
+      setMessage(`${draftDay.label} zil programı kaydedildi.`);
       await loadOverview();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Profil kaydedilemedi.");
+      setError(e instanceof Error ? e.message : "Günlük program kaydedilemedi.");
     }
   };
 
-  const handleSyncToSchool = async () => {
-    if (!draftProfile) return;
+  const handleCopyDayToTargets = async (targets: number[]) => {
+    if (!termId || !draftDay) return;
+    const filtered = targets.filter((w) => w !== draftDay.weekday);
+    if (filtered.length === 0) {
+      setError("Kopyalamak için en az bir hedef gün seçin.");
+      return;
+    }
     try {
-      const res = await syncBellProfileToSchool(draftProfile.id);
+      await updateBellDaySchedule(termId, draftDay.weekday, {
+        label: draftDay.label,
+        is_enabled: draftDay.is_enabled,
+        student_bell_offset_min: draftDay.student_bell_offset_min,
+        slots: draftDay.slots,
+      });
+      await copyBellDaySchedule(termId, draftDay.weekday, filtered, true);
+      const dayNames = filtered
+        .map((d) => WEEKDAY_LABELS.find((w) => w.day === d)?.short)
+        .filter(Boolean)
+        .join(", ");
+      setMessage(`${draftDay.label} saatleri şu günlere uygulandı: ${dayNames}`);
+      await loadOverview();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Kopyalama başarısız.");
+    }
+  };
+
+  const handleShiftDay = async (deltaMinutes: number) => {
+    if (!termId || !draftDay) return;
+    try {
+      await updateBellDaySchedule(termId, draftDay.weekday, {
+        slots: draftDay.slots,
+      });
+      await shiftBellDaySchedule(termId, draftDay.weekday, deltaMinutes);
+      setMessage(
+        `${draftDay.label} saatleri ${deltaMinutes > 0 ? `+${deltaMinutes}` : deltaMinutes} dakika kaydırıldı.`
+      );
+      await loadOverview();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Saat kaydırma başarısız.");
+    }
+  };
+
+  const handleApplyTemplate = async (targets: number[]) => {
+    if (!termId || selectedTemplateId === "") return;
+    if (targets.length === 0) return;
+    try {
+      await applyBellProfileToDays(
+        termId,
+        Number(selectedTemplateId),
+        targets,
+        true
+      );
+      setMessage("Hazır şablon seçilen günlere uygulandı.");
+      await loadOverview();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Şablon uygulanamadı.");
+    }
+  };
+
+  const handleSyncDayToSchool = async () => {
+    if (!termId || !draftDay) return;
+    try {
+      const res = await syncBellDayToSchool(termId, draftDay.weekday);
       setMessage(
         `${res.count} ders saati Okul Ayarları (${res.target === "bell_schedule_fri" ? "Cuma" : "Pzt-Per"}) bölümüne aktarıldı.`
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Aktarım başarısız.");
     }
+  };
+
+  const handleAddSlotRow = () => {
+    if (!draftDay) return;
+    const prevSlots = draftDay.slots;
+    const nextPeriod = prevSlots.length + 1;
+    let startStr = "08:30";
+    let endStr = "09:10";
+    if (prevSlots.length > 0) {
+      const last = prevSlots[prevSlots.length - 1];
+      const gap = last.is_lunch_after ? 45 : 10;
+      const sMin = hhmmToMin(last.end) + gap;
+      startStr = minToHhmm(sMin);
+      endStr = minToHhmm(sMin + 40);
+    }
+    setDraftDay({
+      ...draftDay,
+      slots: [
+        ...prevSlots,
+        {
+          period: nextPeriod,
+          label: `${nextPeriod}. Ders`,
+          start: startStr,
+          end: endStr,
+          student_bell: true,
+          teacher_bell: true,
+          exit_bell: true,
+          is_lunch_after: false,
+        },
+      ],
+    });
+  };
+
+  const handleRemoveSlotRow = (idx: number) => {
+    if (!draftDay) return;
+    const updated = draftDay.slots
+      .filter((_, i) => i !== idx)
+      .map((s, i) => ({
+        ...s,
+        period: i + 1,
+        label: `${i + 1}. Ders`,
+      }));
+    setDraftDay({ ...draftDay, slots: updated });
   };
 
   const handleUploadSound = async (file: File | undefined) => {
@@ -570,9 +688,11 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                   Gelişmiş Okul Zil & Anons Sistemi
                 </h1>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {selectedTerm.name} • Aktif Profil:{" "}
+                  {selectedTerm.name} • Aktif Program:{" "}
                   <strong className="text-[var(--text-primary)]">
-                    {overview?.active_profile?.name ?? "Tanımlı Profil Yok"}
+                    {overview?.active_schedule_name ??
+                      overview?.active_profile?.name ??
+                      "Tanımlı Program Yok"}
                   </strong>
                   {overview?.is_override && (
                     <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-300">
@@ -848,7 +968,7 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
       <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-2">
         {[
           { key: "schedule", label: "Bugünün Akışı", icon: CalendarClock },
-          { key: "profiles", label: "Zil Profilleri & Saat Üretici", icon: Sliders },
+          { key: "profiles", label: "Haftalık Zil Programı (7 Gün)", icon: Sliders },
           { key: "sounds", label: "Ses Kütüphanesi & Amfi", icon: Music },
           { key: "announcements", label: "Zamanlanmış Anonslar", icon: Megaphone },
           { key: "logs", label: "Zil Günlüğü", icon: History },
@@ -995,115 +1115,129 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
         </section>
       )}
 
-      {/* SEKME 2: Zil Profilleri & Saat Üretici */}
+      {/* SEKME 2: Haftalık Zil Programı (7 Gün) */}
       {activeTab === "profiles" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Sol: Profil Listesi */}
-          <aside className="lg:col-span-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4">
-            <h2 className="text-sm font-display font-semibold">Zil Profilleri</h2>
-            <div className="space-y-2">
-              {overview?.profiles.map((p) => {
-                const selected = p.id === editingProfileId;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setEditingProfileId(p.id)}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
-                      selected
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                        : "border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-sm">{p.name}</span>
-                      <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                        {p.slots.length} ders
+        <div className="space-y-5">
+          {/* 7 Günlük Kart Şeridi */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            {WEEKDAY_LABELS.map((w) => {
+              const dayItem = overview?.day_schedules.find(
+                (d) => d.weekday === w.day
+              );
+              const isSelected = selectedWeekday === w.day;
+              const isToday = overview?.weekday === w.day;
+              const firstStart = dayItem?.slots[0]?.start;
+              const lastEnd = dayItem?.slots[dayItem.slots.length - 1]?.end;
+              return (
+                <button
+                  key={w.day}
+                  type="button"
+                  onClick={() => {
+                    setSelectedWeekday(w.day);
+                    setCopyTargets(
+                      WEEKDAY_LABELS.filter((x) => x.day !== w.day && x.day <= 4).map(
+                        (x) => x.day
+                      )
+                    );
+                  }}
+                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer ${
+                    isSelected
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-display font-bold text-sm">
+                      {w.full}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        dayItem?.is_enabled ? "bg-emerald-500" : "bg-slate-400"
+                      }`}
+                      title={dayItem?.is_enabled ? "Zil Aktif" : "Zil Kapalı"}
+                    />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                    <span>
+                      {dayItem?.is_enabled
+                        ? `${dayItem.slots.length} ders`
+                        : "Kapalı"}
+                    </span>
+                    {isToday && (
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--accent)] text-white text-[9px] font-bold">
+                        Bugün
                       </span>
-                    </div>
-                    <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-                      {p.weekdays.length > 0
-                        ? p.weekdays
-                            .map((d) => WEEKDAY_LABELS.find((w) => w.day === d)?.short)
-                            .filter(Boolean)
-                            .join(", ")
-                        : "Yalnızca manuel / özel gün"}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    )}
+                  </div>
+                  <div className="mt-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                    {dayItem?.is_enabled && firstStart && lastEnd
+                      ? `${firstStart}–${lastEnd}`
+                      : "—"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-            <div className="pt-3 border-t border-[var(--border-subtle)] flex gap-2">
-              <input
-                type="text"
-                value={newProfileName}
-                onChange={(e) => setNewProfileName(e.target.value)}
-                placeholder="Yeni profil adı (ör. Ramazan)"
-                className="flex-1 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => void handleCreateProfile()}
-                className="px-3 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Ekle
-              </button>
-            </div>
-          </aside>
-
-          {/* Sağ: Profil Düzenleyici + Saat Üretici */}
-          <div className="lg:col-span-8 space-y-5">
-            {draftProfile ? (
-              <>
+          {draftDay ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Sol / Ana: Seçili Günün Saat Tablosu */}
+              <div className="lg:col-span-8 space-y-4">
                 <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="text-base font-display font-semibold">
-                      Profil Ayarları: {draftProfile.name}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h2 className="text-base font-display font-bold">
+                        {
+                          WEEKDAY_LABELS.find((w) => w.day === draftDay.weekday)
+                            ?.full
+                        }{" "}
+                        Programı
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftDay({
+                            ...draftDay,
+                            is_enabled: !draftDay.is_enabled,
+                          })
+                        }
+                        className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+                          draftDay.is_enabled
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-500/20 text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {draftDay.is_enabled ? "Zil Aktif" : "Bu Gün Kapalı"}
+                      </button>
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => void handleSyncToSchool()}
+                        onClick={() => void handleSyncDayToSchool()}
                         className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)] text-xs font-semibold cursor-pointer"
                       >
                         Okul Ayarlarına Aktar
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleSaveDraftProfile()}
+                        onClick={() => void handleSaveDraftDay()}
                         className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Save className="w-3.5 h-3.5" /> Profili Kaydet
+                        <Save className="w-3.5 h-3.5" /> Günü Kaydet
                       </button>
-                      {(overview?.profiles.length ?? 0) > 1 && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteBellProfile(draftProfile.id);
-                            setEditingProfileId(null);
-                            setMessage("Profil silindi.");
-                            await loadOverview();
-                          }}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 cursor-pointer"
-                          title="Profili Sil"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                        Profil Adı
+                        Gün Açıklaması
                       </label>
                       <input
                         type="text"
-                        value={draftProfile.name}
+                        value={draftDay.label}
                         onChange={(e) =>
-                          setDraftProfile({ ...draftProfile, name: e.target.value })
+                          setDraftDay({ ...draftDay, label: e.target.value })
                         }
                         className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
                       />
@@ -1116,137 +1250,41 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                         type="number"
                         min={0}
                         max={15}
-                        value={draftProfile.student_bell_offset_min}
+                        value={draftDay.student_bell_offset_min}
                         onChange={(e) =>
-                          setDraftProfile({
-                            ...draftProfile,
+                          setDraftDay({
+                            ...draftDay,
                             student_bell_offset_min: Number(e.target.value),
                           })
                         }
                         className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm tabular-nums"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                        Otomatik Günler
-                      </label>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {WEEKDAY_LABELS.map((w) => {
-                          const has = draftProfile.weekdays.includes(w.day);
-                          return (
-                            <button
-                              key={w.day}
-                              type="button"
-                              onClick={() => {
-                                const next = has
-                                  ? draftProfile.weekdays.filter((d) => d !== w.day)
-                                  : [...draftProfile.weekdays, w.day].sort();
-                                setDraftProfile({ ...draftProfile, weekdays: next });
-                              }}
-                              className={`px-2 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                                has
-                                  ? "bg-[var(--accent)] text-white"
-                                  : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
-                              }`}
-                            >
-                              {w.short}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
                   </div>
 
-                  {/* Otomatik Saat Üretici */}
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-                      <Wand2 className="w-4 h-4" /> Otomatik Ders Saati Üretici
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          İlk Ders
-                        </label>
-                        <input
-                          type="time"
-                          value={genStart}
-                          onChange={(e) => setGenStart(e.target.value)}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          Ders Sayısı
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={16}
-                          value={genCount}
-                          onChange={(e) => setGenCount(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          Ders (dk)
-                        </label>
-                        <input
-                          type="number"
-                          min={10}
-                          max={90}
-                          value={genLessonMin}
-                          onChange={(e) => setGenLessonMin(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          Teneffüs (dk)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={60}
-                          value={genBreakMin}
-                          onChange={(e) => setGenBreakMin(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          Öğle Arası (Ders)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={15}
-                          value={genLunchAfter}
-                          onChange={(e) => setGenLunchAfter(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                          Öğle (dk)
-                        </label>
-                        <input
-                          type="number"
-                          min={5}
-                          max={120}
-                          value={genLunchMin}
-                          onChange={(e) => setGenLunchMin(Number(e.target.value))}
-                          className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                        />
-                      </div>
+                  {/* Pratik Saat Kaydırma ve Satır Ekleme Şeridi */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-[var(--text-secondary)] mr-1">
+                        Tüm Saatleri Kaydır:
+                      </span>
+                      {[-10, -5, 5, 10].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          onClick={() => void handleShiftDay(delta)}
+                          className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold tabular-nums cursor-pointer"
+                        >
+                          {delta > 0 ? `+${delta}` : delta} dk
+                        </button>
+                      ))}
                     </div>
                     <button
                       type="button"
-                      onClick={() => void handleGenerateSlotsIntoDraft()}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      onClick={handleAddSlotRow}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      Saatleri Otomatik Hesapla ve Tabloya Doldur
+                      <Plus className="w-3.5 h-3.5" /> Ders Satırı Ekle
                     </button>
                   </div>
 
@@ -1261,18 +1299,19 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                           <th className="py-2 px-2 text-center">Öğrenci</th>
                           <th className="py-2 px-2 text-center">Öğretmen</th>
                           <th className="py-2 px-2 text-center">Çıkış</th>
-                          <th className="py-2 px-2 text-center">Sonrası Öğle</th>
+                          <th className="py-2 px-2 text-center">Öğle</th>
+                          <th className="py-2 px-2 text-right">Sil</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--border-subtle)]">
-                        {draftProfile.slots.map((sl, idx) => {
+                        {draftDay.slots.map((sl, idx) => {
                           const updateSlot = (patch: Partial<BellSlotItem>) => {
-                            const next = [...draftProfile.slots];
+                            const next = [...draftDay.slots];
                             next[idx] = { ...next[idx], ...patch };
-                            setDraftProfile({ ...draftProfile, slots: next });
+                            setDraftDay({ ...draftDay, slots: next });
                           };
                           return (
-                            <tr key={sl.period}>
+                            <tr key={`${sl.period}-${idx}`}>
                               <td className="py-1.5 px-2 font-semibold tabular-nums">
                                 {sl.period}. Ders
                               </td>
@@ -1280,7 +1319,9 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                                 <input
                                   type="time"
                                   value={sl.start}
-                                  onChange={(e) => updateSlot({ start: e.target.value })}
+                                  onChange={(e) =>
+                                    updateSlot({ start: e.target.value })
+                                  }
                                   className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
                                 />
                               </td>
@@ -1288,7 +1329,9 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                                 <input
                                   type="time"
                                   value={sl.end}
-                                  onChange={(e) => updateSlot({ end: e.target.value })}
+                                  onChange={(e) =>
+                                    updateSlot({ end: e.target.value })
+                                  }
                                   className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
                                 />
                               </td>
@@ -1324,9 +1367,21 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                                   type="checkbox"
                                   checked={sl.is_lunch_after}
                                   onChange={(e) =>
-                                    updateSlot({ is_lunch_after: e.target.checked })
+                                    updateSlot({
+                                      is_lunch_after: e.target.checked,
+                                    })
                                   }
                                 />
+                              </td>
+                              <td className="py-1.5 px-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSlotRow(idx)}
+                                  className="p-1 rounded text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                                  title="Satırı Sil"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </td>
                             </tr>
                           );
@@ -1335,13 +1390,237 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                     </table>
                   </div>
                 </section>
-              </>
-            ) : (
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-secondary)]">
-                Düzenlemek için soldan bir zil profili seçin.
               </div>
-            )}
-          </div>
+
+              {/* Sağ: Diğer Günlere Uygula + Otomatik Saat Üretici + Hazır Şablonlar */}
+              <div className="lg:col-span-4 space-y-4">
+                {/* Diğer Günlere Kopyala / Uygula */}
+                <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-display font-semibold">
+                    <Copy className="w-4 h-4 text-[var(--accent)]" />
+                    Diğer Günlere Uygula
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Bu günün saatlerini tek tıkla diğer günlere kopyalayın:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDayToTargets([0, 1, 2, 3])}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Pzt–Per&apos;e Uygula
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyDayToTargets([0, 1, 2, 3, 4])
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Hafta İçine (Pzt–Cum)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyDayToTargets([0, 1, 2, 3, 4, 5, 6])
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Tüm Haftaya (7 Gün)
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {WEEKDAY_LABELS.filter((w) => w.day !== draftDay.weekday).map(
+                      (w) => {
+                        const checked = copyTargets.includes(w.day);
+                        return (
+                          <button
+                            key={w.day}
+                            type="button"
+                            onClick={() =>
+                              setCopyTargets(
+                                checked
+                                  ? copyTargets.filter((d) => d !== w.day)
+                                  : [...copyTargets, w.day].sort()
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                              checked
+                                ? "bg-[var(--accent)] text-white"
+                                : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
+                            }`}
+                          >
+                            {w.short}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDayToTargets(copyTargets)}
+                    className="w-full py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Seçili Günlere Kopyala
+                  </button>
+                </section>
+
+                {/* Otomatik Saat Üretici */}
+                <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-display font-semibold">
+                    <Wand2 className="w-4 h-4 text-[var(--accent)]" />
+                    Otomatik Saat Üretici
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        İlk Ders
+                      </label>
+                      <input
+                        type="time"
+                        value={genStart}
+                        onChange={(e) => setGenStart(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        Ders Sayısı
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={genCount}
+                        onChange={(e) => setGenCount(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        Ders (dk)
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={90}
+                        value={genLessonMin}
+                        onChange={(e) => setGenLessonMin(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        Teneffüs (dk)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        value={genBreakMin}
+                        onChange={(e) => setGenBreakMin(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        Öğle Arası (Ders)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={15}
+                        value={genLunchAfter}
+                        onChange={(e) => setGenLunchAfter(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                        Öğle (dk)
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={120}
+                        value={genLunchMin}
+                        onChange={(e) => setGenLunchMin(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateSlotsIntoDraft()}
+                    className="w-full py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    Bu Güne Saat Üret
+                  </button>
+                </section>
+
+                {/* Hazır Şablonlar */}
+                <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-display font-semibold">
+                    <Layers className="w-4 h-4 text-[var(--accent)]" />
+                    Hazır Şablonlar
+                  </div>
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) =>
+                      setSelectedTemplateId(
+                        e.target.value ? Number(e.target.value) : ""
+                      )
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
+                  >
+                    <option value="">Şablon seçin...</option>
+                    {overview?.profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.slots.length} ders)
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleApplyTemplate([draftDay.weekday])}
+                      className="py-1.5 px-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Bu Güne Uygula
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleApplyTemplate([0, 1, 2, 3, 4])
+                      }
+                      className="py-1.5 px-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Hafta İçine Uygula
+                    </button>
+                  </div>
+                  <div className="pt-2 border-t border-[var(--border-subtle)] flex gap-2">
+                    <input
+                      type="text"
+                      value={newProfileName}
+                      onChange={(e) => setNewProfileName(e.target.value)}
+                      placeholder="Bu günü şablon kaydet..."
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveCurrentDayAsTemplate()}
+                      className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-muted)] hover:opacity-90 text-xs font-semibold cursor-pointer"
+                    >
+                      Kaydet
+                    </button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 

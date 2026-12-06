@@ -125,13 +125,33 @@ def generate_bell_slots(
     return slots
 
 
+def shift_bell_slots(
+    slots: list[dict[str, Any]],
+    delta_minutes: int,
+) -> list[dict[str, Any]]:
+    """Tüm ders slotlarının başlangıç ve bitiş saatlerini verilen dakika kadar kaydırır."""
+    shifted: list[dict[str, Any]] = []
+    for sl in slots:
+        s_min = max(0, min(23 * 60 + 59, _hhmm_to_min(str(sl.get("start", "08:30"))) + delta_minutes))
+        e_min = max(0, min(23 * 60 + 59, _hhmm_to_min(str(sl.get("end", "09:10"))) + delta_minutes))
+        shifted.append(
+            {
+                **sl,
+                "start": _min_to_hhmm(s_min),
+                "end": _min_to_hhmm(e_min),
+            }
+        )
+    return shifted
+
+
 def resolve_daily_profile(
     profiles: list[dict[str, Any]],
     settings_dict: dict[str, Any],
     target_date: str,
     holiday_dates: set[str],
+    day_schedules: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Hedef tarih için geçerli zil profilini ve sessiz gün durumunu belirler."""
+    """Hedef tarih için geçerli zil profilini/günlük programı ve sessiz gün durumunu belirler."""
     weekday = date.fromisoformat(target_date).weekday()
     override_id = settings_dict.get("active_override_profile_id")
     override_date = settings_dict.get("override_date")
@@ -150,19 +170,43 @@ def resolve_daily_profile(
                     "is_override": True,
                 }
 
-    if settings_dict.get("skip_weekends", True) and weekday >= 5:
-        return {
-            "profile": None,
-            "is_silent_day": True,
-            "silent_reason": "Hafta Sonu",
-            "is_override": False,
-        }
-
     if settings_dict.get("skip_holidays", True) and target_date in holiday_dates:
         return {
             "profile": None,
             "is_silent_day": True,
             "silent_reason": "Resmi / Okul Tatili",
+            "is_override": False,
+        }
+
+    if day_schedules is not None:
+        day_entry = next(
+            (d for d in day_schedules if int(d.get("weekday", -1)) == weekday),
+            None,
+        )
+        if day_entry is not None:
+            if not day_entry.get("is_enabled", True):
+                return {
+                    "profile": None,
+                    "is_silent_day": True,
+                    "silent_reason": (
+                        "Hafta Sonu (Zil Kapalı)"
+                        if weekday >= 5
+                        else "Bu Gün İçin Zil Kapalı"
+                    ),
+                    "is_override": False,
+                }
+            return {
+                "profile": day_entry,
+                "is_silent_day": False,
+                "silent_reason": None,
+                "is_override": False,
+            }
+
+    if settings_dict.get("skip_weekends", True) and weekday >= 5:
+        return {
+            "profile": None,
+            "is_silent_day": True,
+            "silent_reason": "Hafta Sonu",
             "is_override": False,
         }
 

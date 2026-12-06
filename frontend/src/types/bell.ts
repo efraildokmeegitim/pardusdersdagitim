@@ -102,13 +102,26 @@ export interface BellLiveStatus {
   prev_event: BellDailyEvent | null;
 }
 
+export interface BellDaySchedule {
+  id: number;
+  term_id: number;
+  weekday: number;
+  label: string;
+  is_enabled: boolean;
+  student_bell_offset_min: number;
+  slots: BellSlotItem[];
+}
+
 export interface BellOverview {
   term_id: number;
   target_date: string;
   weekday: number;
   settings: BellSettings;
   profiles: BellProfile[];
+  day_schedules: BellDaySchedule[];
   active_profile: BellProfile | null;
+  active_day_name: string | null;
+  active_schedule_name: string | null;
   is_override: boolean;
   is_silent_day: boolean;
   silent_reason: string | null;
