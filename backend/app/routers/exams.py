@@ -440,7 +440,7 @@ def export_exam_pdf(exam_id: int, db: Session = Depends(get_db)) -> Response:
     ).scalar_one_or_none()
     detail = _build_exam_detail(db, exam)
     pdf_bytes = build_exam_room_lists_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         exam_name=exam.name,
         exam_date=exam.exam_date,
         period=exam.period,

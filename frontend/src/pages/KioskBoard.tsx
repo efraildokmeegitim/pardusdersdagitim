@@ -121,7 +121,7 @@ export function KioskBoard() {
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-display font-bold tracking-tight text-white">
-            {board?.school_name ?? "Pardus Okul Yönetim Sistemi"} — Öğretmenler
+            {board?.school_name ?? "PARS — Pardus Akıllı Okul Yönetim Sistemi"} — Öğretmenler
             Odası Panosu
           </h1>
           <p className="text-sm text-slate-400 mt-0.5">

@@ -246,7 +246,7 @@ def export_courses_pdf(
     ).scalar_one_or_none()
     courses = [c.model_dump() for c in _list_course_details(db, term_id, course_type)]
     pdf_bytes = build_courses_schedule_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         courses=courses,
     )

@@ -445,7 +445,7 @@ def export_session_pdf(session_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Sorumluluk sınavı oturumu bulunamadı.")
 
     settings = db.execute(select(SchoolSettings).limit(1)).scalar_one_or_none()
-    school_name = settings.school_name if settings and settings.school_name else "Pardus Okul Yönetim Sistemi"
+    school_name = settings.school_name if settings and settings.school_name else "PARS — Pardus Akıllı Okul Yönetim Sistemi"
 
     teachers = db.execute(select(Teacher)).scalars().all()
     teacher_map = {t.id: t.full_name for t in teachers}

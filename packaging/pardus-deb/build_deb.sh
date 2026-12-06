@@ -54,8 +54,8 @@ Section: education
 Priority: optional
 Architecture: ${ARCH}
 Depends: python3 (>= 3.11), fonts-dejavu-core
-Maintainer: POYS Geliştirme Ekibi <poys@pardus.local>
-Description: Pardus Okul Yönetim Sistemi (POYS)
+Maintainer: PARS Geliştirme Ekibi <pars@pardus.local>
+Description: PARS — Pardus Akıllı Okul Yönetim Sistemi
  Anadolu ve Mesleki Teknik Anadolu Liseleri (MTAL) için çevrimdışı
  çalışan ders dağıtım, nöbet, izin-ikame ve MEB uyumlu ek ders sistemi.
 EOF

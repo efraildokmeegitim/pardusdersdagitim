@@ -34,7 +34,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,
-    description="Pardus Okul Yönetim Sistemi (POYS) Yerel API",
+    description="PARS — Pardus Akıllı Okul Yönetim Sistemi Yerel API",
     lifespan=lifespan,
 )
 

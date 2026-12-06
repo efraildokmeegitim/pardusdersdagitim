@@ -265,7 +265,7 @@ def export_ibe_pdf(
     ).scalar_one_or_none()
     placements = [p.model_dump() for p in _list_placement_details(db, term_id)]
     pdf_bytes = build_ibe_forms_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         placements=placements,
         form_type=form_type,

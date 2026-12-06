@@ -142,10 +142,10 @@ export function Layout({
             {!sidebarCollapsed && (
               <div className="leading-tight truncate">
                 <div className="font-display font-bold text-sm tracking-tight">
-                  POYS
+                  PARS
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                  Okul Yönetim Sistemi
+                  Pardus Akıllı Okul Sistemi
                 </div>
               </div>
             )}

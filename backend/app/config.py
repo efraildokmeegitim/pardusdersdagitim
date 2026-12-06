@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     """Uygulama genel yapılandırması."""
 
-    app_name: str = "Pardus Okul Yönetim Sistemi (POYS)"
+    app_name: str = "PARS — Pardus Akıllı Okul Yönetim Sistemi"
     version: str = "0.1.0"
     database_path: Path = BASE_DIR / "data" / "poys.db"
     bell_sounds_dir: Path = BASE_DIR / "data" / "bell_sounds"

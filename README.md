@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏫 Pardus Okul Yönetim Sistemi (POYS)
+# 🏫 PARS — Pardus Akıllı Okul Yönetim Sistemi
 
 **İlkokul, Ortaokul, Anadolu Lisesi ve Mesleki & Teknik Anadolu Liseleri (MTAL / MESEM) için %100 Çevrimdışı, Çok Kullanıcılı ve OR-Tools Destekli Yerel Okul Yönetim Platformu**
 
@@ -16,9 +16,9 @@
 
 ---
 
-## 🎯 Neden POYS?
+## 🎯 Neden PARS?
 
-**POYS**, internet bağlantısına veya bulut sunucularına bağımlı kalmadan **Pardus (Debian/Linux)** ve okul içi yerel ağlarda çalışmak üzere tasarlanmıştır:
+**PARS**, internet bağlantısına veya bulut sunucularına bağımlı kalmadan **Pardus (Debian/Linux)** ve okul içi yerel ağlarda çalışmak üzere tasarlanmıştır:
 
 - **%100 Çevrimdışı & KVKK Dostu:** Harici CDN, bulut API veya internet bağlantısı gerektirmez; tüm fontlar (`Inter`, `Plus Jakarta Sans`, `DejaVu Sans`), kütüphaneler ve okul verileri yerel makinede saklanır.
 - **Çoklu İdareci Erişimi (SQLite WAL):** Müdür ve müdür yardımcıları kendi bilgisayarlarından aynı okul ağı üzerinden (`http://<SUNUCU-IP>:8000`) eşzamanlı çalışabilir.
@@ -52,7 +52,7 @@ flowchart LR
     U1["İdareci Tarayıcıları\n(Yerel Ağ / LAN)"] --> API
     U2["Öğretmenler Odası\nDijital Pano (Kiosk)"] --> API
 
-    subgraph POYS["POYS Yerel Sunucu (Çevrimdışı)"]
+    subgraph PARS["PARS Yerel Sunucu (Çevrimdışı)"]
         API["FastAPI REST API\n& Statik React UI"]
         ENG["Saf İş Mantığı Motorları\n• OR-Tools CP-SAT (Ders, Nöbet, Sınav)\n• MEB / MTAL Ek Ders Motoru"]
         EXP["Yerel Rapor Üretici\n• ReportLab PDF (DejaVu Sans)\n• OpenPyXL Excel / KBS"]

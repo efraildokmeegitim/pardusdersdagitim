@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""POYS — Pardus Okul Yönetim Sistemi Masaüstü ve Yerel Ağ Başlatıcısı."""
+"""PARS — Pardus Akıllı Okul Yönetim Sistemi Masaüstü ve Yerel Ağ Başlatıcısı."""
 
 import os
 from pathlib import Path
@@ -88,12 +88,12 @@ def main() -> None:
     thread.start()
 
     if not _wait_for_health(port):
-        print("HATA: POYS sunucusu başlatılamadı.", file=sys.stderr)
+        print("HATA: PARS sunucusu başlatılamadı.", file=sys.stderr)
         sys.exit(1)
 
     local_url = f"http://127.0.0.1:{port}"
     lan_ip = _get_lan_ip()
-    print(f"POYS çalışıyor -> Yerel: {local_url} | Okul Ağı: http://{lan_ip}:{port}")
+    print(f"PARS çalışıyor -> Yerel: {local_url} | Okul Ağı: http://{lan_ip}:{port}")
 
     def _shutdown(_sig, _frame) -> None:
         server.should_exit = True
@@ -107,7 +107,7 @@ def main() -> None:
         import webview  # type: ignore
 
         webview.create_window(
-            "POYS — Pardus Okul Yönetim Sistemi",
+            "PARS — Pardus Akıllı Okul Yönetim Sistemi",
             local_url,
             width=1280,
             height=820,

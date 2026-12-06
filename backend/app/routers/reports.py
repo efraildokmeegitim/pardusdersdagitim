@@ -69,7 +69,7 @@ def export_master_timetable(
     ]
     slots = [s.model_dump() for s in _list_slot_details(db, term_id, program_version_id)]
     pdf_bytes = build_master_timetable_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         version_name=ver.name,
         classes=classes,
@@ -108,7 +108,7 @@ def export_teacher_handouts(
     ]
     slots = [s.model_dump() for s in _list_slot_details(db, term_id, program_version_id)]
     pdf_bytes = build_teacher_handouts_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         version_name=ver.name,
         teachers=teachers,
@@ -158,7 +158,7 @@ def export_door_schedules(
 
     slots = [s.model_dump() for s in _list_slot_details(db, term_id, program_version_id)]
     pdf_bytes = build_door_schedules_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         version_name=ver.name,
         entities=entities,
@@ -195,7 +195,7 @@ def export_duty_pdf(
         for a in _list_duty_details(db, term_id, program_version_id, rotation_index)
     ]
     pdf_bytes = build_duty_schedule_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         locations=locations,
         assignments=assignments,
@@ -248,7 +248,7 @@ def export_ekders_pdf_endpoint(
     term, school = _get_context(db, term_id)
     rows = _get_ekders_rows(db, term_id, year, month)
     pdf_bytes = build_ekders_pdf(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         year=year,
         month=month,
@@ -274,7 +274,7 @@ def export_ekders_excel_endpoint(
     _term, school = _get_context(db, term_id)
     rows = _get_ekders_rows(db, term_id, year, month)
     xlsx_bytes = build_ekders_excel(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         year=year,
         month=month,
         rows_data=rows,
@@ -299,7 +299,7 @@ def export_kbs_excel_endpoint(
     _term, school = _get_context(db, term_id)
     rows = _get_ekders_rows(db, term_id, year, month)
     xlsx_bytes = build_kbs_excel(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         institution_code=school.institution_code if school else "",
         year=year,
         month=month,
@@ -342,7 +342,7 @@ def export_personal_zip_endpoint(
     ekders_rows = _get_ekders_rows(db, term_id, year, month)
 
     zip_bytes = build_teacher_personal_zip(
-        school_name=school.school_name if school else "POYS Okul",
+        school_name=school.school_name if school else "PARS Okul",
         term_name=term.name,
         version_name=ver.name,
         year=year,

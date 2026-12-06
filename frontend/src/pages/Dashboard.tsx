@@ -118,7 +118,7 @@ export function Dashboard({
             Sistem Genel Durumu
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-            Pardus Okul Yönetim Sistemi (POYS) yerel sunucu ve aktif dönem özeti
+            PARS — Pardus Akıllı Okul Yönetim Sistemi yerel sunucu ve aktif dönem özeti
           </p>
         </div>
         <div className="flex items-center gap-2.5">

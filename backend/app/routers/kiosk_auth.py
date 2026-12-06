@@ -231,7 +231,7 @@ def get_kiosk_board(
         return {
             "date": d_str,
             "weekday": weekday,
-            "school_name": "POYS",
+            "school_name": "PARS",
             "term_name": "",
             "bells": [],
             "active_bell_profile": None,
@@ -469,7 +469,7 @@ def get_kiosk_board(
     return {
         "date": d_str,
         "weekday": weekday,
-        "school_name": school.school_name if school else "POYS",
+        "school_name": school.school_name if school else "PARS",
         "term_name": term.name,
         "bells": bells,
         "active_bell_profile": active_bell_profile,
