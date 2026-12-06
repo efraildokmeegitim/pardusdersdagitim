@@ -3,6 +3,7 @@ import type {
   AcademicTerm,
   Assignment,
   AssignmentTeacher,
+  Building,
   CalendarEvent,
   ClassRoom,
   Department,
@@ -995,4 +996,25 @@ export function syncResponsibilityToEkDers(
 
 export function getResponsibilityPdfUrl(sessionId: number): string {
   return getReportUrl(`/api/responsibility/sessions/${sessionId}/pdf`);
+}
+
+// --- Binalar / Bloklar ---
+
+export function listBuildings(termId: number): Promise<Building[]> {
+  return request<Building[]>(`/api/buildings?term_id=${termId}`);
+}
+
+export function createBuilding(
+  payload: Omit<Building, "id">
+): Promise<Building> {
+  return request<Building>("/api/buildings", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBuilding(buildingId: number): Promise<void> {
+  return request<void>(`/api/buildings/${buildingId}`, {
+    method: "DELETE",
+  });
 }

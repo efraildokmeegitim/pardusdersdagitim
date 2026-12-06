@@ -16,6 +16,7 @@ from app.models.core import (
     ClassRoom,
     DutyAssignment,
     DutyLocation,
+    Room,
     Teacher,
     TimetableSlot,
 )
@@ -144,15 +145,26 @@ def _build_duty_solver_input(
     teaching_shifts_map: dict[int, dict[int, set[str]]] = defaultdict(
         lambda: defaultdict(set)
     )
+    teaching_buildings_map: dict[int, dict[int, set[str]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
+    rooms_map = {
+        r.id: r
+        for r in db.execute(select(Room).where(Room.term_id == term_id)).scalars().all()
+    }
     for slot in tt_slots:
         assign = assignments_map.get(slot.assignment_id)
         if not assign:
             continue
         cls = classes_map.get(assign.class_id)
         shift_name = cls.shift if cls else "Tam Gün"
+        cls_bldg = cls.building if cls else "Ana Bina"
         for at in assign.teachers:
             teaching_days_map[at.teacher_id].add(slot.day)
             teaching_shifts_map[at.teacher_id][slot.day].add(shift_name)
+            room_obj = rooms_map.get(at.room_id) if at.room_id else None
+            bldg_name = room_obj.building if room_obj else cls_bldg
+            teaching_buildings_map[at.teacher_id][slot.day].add(bldg_name)
 
     locked_db = (
         db.execute(
@@ -187,6 +199,7 @@ def _build_duty_solver_input(
                 name=l.name,
                 shift=l.shift,
                 required_teachers=l.required_teachers,
+                building=l.building,
             )
             for l in locs_db
         ],
@@ -199,6 +212,7 @@ def _build_duty_solver_input(
                 coordinator_days=set(t.coordinator_days),
                 teaching_days=teaching_days_map.get(t.id, set()),
                 teaching_shifts_by_day=dict(teaching_shifts_map.get(t.id, {})),
+                teaching_buildings_by_day=dict(teaching_buildings_map.get(t.id, {})),
             )
             for t in teachers_db
         ],

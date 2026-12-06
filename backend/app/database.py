@@ -64,6 +64,17 @@ def init_db() -> None:
                     "ALTER TABLE exam_commissions ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'Komisyon Üyesi'"
                 )
             )
+        for tbl in ("rooms", "classes", "duty_locations"):
+            t_cols = [
+                row[1]
+                for row in conn.execute(text(f"PRAGMA table_info({tbl})")).fetchall()
+            ]
+            if t_cols and "building" not in t_cols:
+                conn.execute(
+                    text(
+                        f"ALTER TABLE {tbl} ADD COLUMN building VARCHAR(80) NOT NULL DEFAULT 'Ana Bina'"
+                    )
+                )
 
 
 def check_db_status() -> dict[str, object]:

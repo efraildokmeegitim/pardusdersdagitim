@@ -8,6 +8,7 @@ from app.models.core import (
     AcademicTerm,
     Assignment,
     AssignmentTeacher,
+    Building,
     CalendarEvent,
     ClassRoom,
     Department,
@@ -246,6 +247,16 @@ def clone_term(
     else:
         db.add(SchoolSettings(term_id=new_term.id))
 
+    for b in db.execute(select(Building).where(Building.term_id == source.id)).scalars().all():
+        db.add(
+            Building(
+                term_id=new_term.id,
+                name=b.name,
+                code=b.code,
+                description=b.description,
+            )
+        )
+
     dept_map: dict[int, int] = {}
     for d in db.execute(select(Department).where(Department.term_id == source.id)).scalars().all():
         nd = Department(term_id=new_term.id, name=d.name, code=d.code)
@@ -258,6 +269,7 @@ def clone_term(
         nr = Room(
             term_id=new_term.id,
             name=r.name,
+            building=r.building,
             room_type=r.room_type,
             capacity=r.capacity,
             department_id=dept_map.get(r.department_id) if r.department_id else None,
@@ -311,6 +323,7 @@ def clone_term(
         nc = ClassRoom(
             term_id=new_term.id,
             name=c.name,
+            building=c.building,
             grade_level=c.grade_level,
             shift=c.shift,
             department_id=dept_map.get(c.department_id) if c.department_id else None,

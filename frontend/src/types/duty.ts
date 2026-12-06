@@ -2,6 +2,7 @@ export interface DutyLocation {
   id: number;
   term_id: number;
   name: string;
+  building: string;
   shift: "Tam Gün" | "Sabahçı" | "Öğlenci";
   required_teachers: number;
   is_active: boolean;

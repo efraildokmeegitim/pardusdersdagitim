@@ -14,6 +14,7 @@ class DutyLocationSpec:
     name: str
     shift: str
     required_teachers: int = 1
+    building: str = "Ana Bina"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class DutyTeacherSpec:
     coordinator_days: set[int] = field(default_factory=set)
     teaching_days: set[int] = field(default_factory=set)
     teaching_shifts_by_day: dict[int, set[str]] = field(default_factory=dict)
+    teaching_buildings_by_day: dict[int, set[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -140,11 +142,18 @@ def solve_duty_schedule(
     # 1) Tüm nöbet yerlerini doldurma (+1000 per slot)
     # 2) Maksimum öğretmen nöbet sayısını düşük tutma (-300 * max_load)
     # 3) Rotasyon: önceki rotasyonla aynı yeri almama (-20 penalty)
+    # 4) Bina uyumu: öğretmenin o gün dersinin olduğu binada nöbet tutması (+40 bonus)
+    loc_building_map = {l.id: l.building for l in data.locations}
+    teacher_map = {t.id: t for t in eligible_teachers}
     obj_terms: list[cp_model.LinearExpr] = []
     for (d, loc_id, t_id), var in x.items():
         obj_terms.append(1000 * var)
         if loc_id in prev_teacher_locs.get(t_id, set()):
             obj_terms.append(-20 * var)
+        t_spec = teacher_map.get(t_id)
+        loc_bldg = loc_building_map.get(loc_id)
+        if t_spec and loc_bldg and loc_bldg in t_spec.teaching_buildings_by_day.get(d, set()):
+            obj_terms.append(40 * var)
     obj_terms.append(-300 * max_load)
 
     model.Maximize(sum(obj_terms))

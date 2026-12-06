@@ -6,6 +6,7 @@ from app.models.core import (
     AcademicTerm,
     Assignment,
     AssignmentTeacher,
+    Building,
     CalendarEvent,
     ClassRoom,
     Department,
@@ -59,12 +60,23 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
     db.add_all([dept_it, dept_ee])
     db.flush()
 
+    # Binalar / Bloklar
+    db.add_all(
+        [
+            Building(term_id=term.id, name="Ana Bina", code="ANA", description="Kültür derslikleri ve idare"),
+            Building(term_id=term.id, name="A Blok Atölye", code="A-BLOK", description="Bilişim Teknolojileri laboratuvarları"),
+            Building(term_id=term.id, name="B Blok Atölye", code="B-BLOK", description="Elektrik-Elektronik atölyeleri"),
+        ]
+    )
+    db.flush()
+
     # Derslik & Atölyeler
-    r_101 = Room(term_id=term.id, name="Derslik 101", room_type="Normal", capacity=34)
-    r_102 = Room(term_id=term.id, name="Derslik 102", room_type="Normal", capacity=34)
+    r_101 = Room(term_id=term.id, name="Derslik 101", building="Ana Bina", room_type="Normal", capacity=34)
+    r_102 = Room(term_id=term.id, name="Derslik 102", building="Ana Bina", room_type="Normal", capacity=34)
     r_it1 = Room(
         term_id=term.id,
         name="Bilişim Lab 1 (Yazılım)",
+        building="A Blok Atölye",
         room_type="Laboratuvar",
         capacity=24,
         department_id=dept_it.id,
@@ -72,6 +84,7 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
     r_it2 = Room(
         term_id=term.id,
         name="Bilişim Lab 2 (Ağ)",
+        building="A Blok Atölye",
         room_type="Laboratuvar",
         capacity=24,
         department_id=dept_it.id,
@@ -79,6 +92,7 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
     r_ee1 = Room(
         term_id=term.id,
         name="Elektrik Atölyesi 1",
+        building="B Blok Atölye",
         room_type="Atölye",
         capacity=20,
         department_id=dept_ee.id,
@@ -86,6 +100,7 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
     r_ee2 = Room(
         term_id=term.id,
         name="Elektrik Atölyesi 2",
+        building="B Blok Atölye",
         room_type="Atölye",
         capacity=20,
         department_id=dept_ee.id,
@@ -448,9 +463,9 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
     # Nöbet Yerleri
     db.add_all(
         [
-            DutyLocation(term_id=term.id, name="Zemin Kat ve Giriş", shift="Tam Gün", required_teachers=1),
-            DutyLocation(term_id=term.id, name="1. Kat Derslikler", shift="Tam Gün", required_teachers=1),
-            DutyLocation(term_id=term.id, name="Atölyeler ve Bahçe", shift="Tam Gün", required_teachers=1),
+            DutyLocation(term_id=term.id, name="Zemin Kat ve Giriş", building="Ana Bina", shift="Tam Gün", required_teachers=1),
+            DutyLocation(term_id=term.id, name="1. Kat Derslikler", building="Ana Bina", shift="Tam Gün", required_teachers=1),
+            DutyLocation(term_id=term.id, name="Atölyeler ve Bahçe", building="A Blok Atölye", shift="Tam Gün", required_teachers=1),
         ]
     )
 

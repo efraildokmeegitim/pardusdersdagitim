@@ -135,6 +135,18 @@ class Department(Base):
     )
 
 
+class Building(Base):
+    __tablename__ = "buildings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    code: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    description: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+
+
 class Room(Base):
     __tablename__ = "rooms"
 
@@ -143,6 +155,7 @@ class Room(Base):
         Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    building: Mapped[str] = mapped_column(String(80), default="Ana Bina", nullable=False)
     room_type: Mapped[str] = mapped_column(String(40), default="Normal", nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     department_id: Mapped[int | None] = mapped_column(
@@ -188,6 +201,7 @@ class ClassRoom(Base):
         Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
+    building: Mapped[str] = mapped_column(String(80), default="Ana Bina", nullable=False)
     grade_level: Mapped[int] = mapped_column(Integer, default=9, nullable=False)
     shift: Mapped[str] = mapped_column(String(30), default="Tam Gün", nullable=False)
     department_id: Mapped[int | None] = mapped_column(
@@ -304,6 +318,7 @@ class DutyLocation(Base):
         Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    building: Mapped[str] = mapped_column(String(80), default="Ana Bina", nullable=False)
     shift: Mapped[str] = mapped_column(String(30), default="Tam Gün", nullable=False)
     required_teachers: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

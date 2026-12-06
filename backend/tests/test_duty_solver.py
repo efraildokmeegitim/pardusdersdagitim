@@ -161,3 +161,38 @@ def test_duty_api_solve_and_rotate(client: TestClient) -> None:
     )
     assert rot_res.status_code == 200
     assert len(rot_res.json()["assignments"]) > 0
+
+
+
+def test_duty_solver_prefers_teaching_building():
+    # Öğretmen 1 sadece Pazartesi A Blok'ta, Öğretmen 2 sadece Pazartesi Ana Bina'da derse giriyor.
+    # Nöbet yerleri de Ana Bina ve A Blok olarak tanımlanmış; OR-Tools her öğretmeni kendi ders binasına atamalı.
+    inp = DutySolverInput(
+        locations=[
+            DutyLocationSpec(id=1, name="Ana Bina Giriş", shift="Tam Gün", required_teachers=1, building="Ana Bina"),
+            DutyLocationSpec(id=2, name="A Blok Atölye", shift="Tam Gün", required_teachers=1, building="A Blok"),
+        ],
+        teachers=[
+            DutyTeacherSpec(
+                id=1,
+                full_name="Öğretmen A",
+                is_active=True,
+                duty_exempt=False,
+                teaching_days={0},
+                teaching_buildings_by_day={0: {"A Blok"}},
+            ),
+            DutyTeacherSpec(
+                id=2,
+                full_name="Öğretmen Ana",
+                is_active=True,
+                duty_exempt=False,
+                teaching_days={0},
+                teaching_buildings_by_day={0: {"Ana Bina"}},
+            ),
+        ],
+    )
+    res = solve_duty_schedule(inp)
+    assert res.status in ("optimal", "feasible")
+    day0 = {a.location_id: a.teacher_id for a in res.assignments if a.day == 0}
+    assert day0[1] == 2  # Ana Bina -> Öğretmen Ana
+    assert day0[2] == 1  # A Blok -> Öğretmen A

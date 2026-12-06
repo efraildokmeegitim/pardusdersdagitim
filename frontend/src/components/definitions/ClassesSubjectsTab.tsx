@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Download, Plus, Trash2, Upload } from "lucide-react";
-import type { ClassRoom, Department, Subject } from "../../types/definitions";
+import type { Building, ClassRoom, Department, Subject } from "../../types/definitions";
 import {
   createClass,
   createSubject,
@@ -8,6 +8,7 @@ import {
   deleteSubject,
   getImportTemplateUrl,
   importExcel,
+  listBuildings,
   listClasses,
   listDepartments,
   listSubjects,
@@ -26,9 +27,11 @@ export function ClassesSubjectsTab({
   const [classes, setClasses] = useState<ClassRoom[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [buildings, setBuildings] = useState<Building[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
   const [clsName, setClsName] = useState("");
+  const [clsBuilding, setClsBuilding] = useState("Ana Bina");
   const [gradeLevel, setGradeLevel] = useState(10);
   const [shift, setShift] = useState<ClassRoom["shift"]>("Tam Gün");
   const [deptId, setDeptId] = useState<number | "">("");
@@ -50,14 +53,16 @@ export function ClassesSubjectsTab({
     useState<Subject["required_room_type"]>("Normal");
 
   const loadData = async () => {
-    const [c, s, d] = await Promise.all([
+    const [c, s, d, b] = await Promise.all([
       listClasses(termId),
       listSubjects(termId),
       listDepartments(termId),
+      listBuildings(termId),
     ]);
     setClasses(c);
     setSubjects(s);
     setDepartments(d);
+    setBuildings(b);
   };
 
   useEffect(() => {
@@ -70,6 +75,7 @@ export function ClassesSubjectsTab({
     await createClass({
       term_id: termId,
       name: clsName.trim(),
+      building: clsBuilding || "Ana Bina",
       grade_level: gradeLevel,
       shift,
       department_id: deptId ? Number(deptId) : null,
@@ -149,7 +155,7 @@ export function ClassesSubjectsTab({
 
         {!readonly && (
           <form onSubmit={handleAddClass} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
               <input
                 type="text"
                 required
@@ -158,6 +164,21 @@ export function ClassesSubjectsTab({
                 onChange={(e) => setClsName(e.target.value)}
                 className="px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
               />
+              <select
+                value={clsBuilding}
+                onChange={(e) => setClsBuilding(e.target.value)}
+                className="px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
+                title="Bina / Blok"
+              >
+                {(buildings.length > 0
+                  ? buildings.map((b) => b.name)
+                  : ["Ana Bina", "A Blok Atölye", "B Blok Atölye"]
+                ).map((bName) => (
+                  <option key={bName} value={bName}>
+                    {bName}
+                  </option>
+                ))}
+              </select>
               <input
                 type="number"
                 min={1}
@@ -247,6 +268,7 @@ export function ClassesSubjectsTab({
           <thead>
             <tr className="border-b border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
               <th className="py-2 pr-3">Şube</th>
+              <th className="py-2 pr-3">Bina / Blok</th>
               <th className="py-2 pr-3">Devre</th>
               <th className="py-2 pr-3">Günlük Saatler</th>
               <th className="py-2 pr-3">İBE / Staj</th>
@@ -260,6 +282,11 @@ export function ClassesSubjectsTab({
                 className="border-b border-[var(--border-subtle)] last:border-0"
               >
                 <td className="py-2 pr-3 font-medium">{c.name}</td>
+                <td className="py-2 pr-3 text-xs">
+                  <span className="px-2 py-0.5 rounded bg-[var(--bg-app)] border border-[var(--border-subtle)]">
+                    {c.building || "Ana Bina"}
+                  </span>
+                </td>
                 <td className="py-2 pr-3 text-xs">{c.shift}</td>
                 <td className="py-2 pr-3 text-xs tabular-nums">
                   {WEEKDAYS_TR.map(

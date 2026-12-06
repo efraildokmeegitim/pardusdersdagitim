@@ -6,6 +6,7 @@ from app.database import get_db
 from app.models.core import (
     Assignment,
     AssignmentTeacher,
+    Building,
     CalendarEvent,
     ClassRoom,
     Department,
@@ -20,6 +21,8 @@ from app.schemas.definitions import (
     AssignmentCreate,
     AssignmentRead,
     AssignmentUpdate,
+    BuildingCreate,
+    BuildingRead,
     CalendarEventCreate,
     CalendarEventRead,
     CalendarEventUpdate,
@@ -132,6 +135,42 @@ def delete_department(dept_id: int, db: Session = Depends(get_db)) -> None:
         raise HTTPException(status_code=404, detail="Alan bulunamadı.")
     ensure_term_writable(db, dept.term_id)
     db.delete(dept)
+    db.commit()
+
+
+# --- Buildings ---
+@router.get("/buildings", response_model=list[BuildingRead])
+def list_buildings(
+    term_id: int = Query(...), db: Session = Depends(get_db)
+) -> list[Building]:
+    return list(
+        db.execute(
+            select(Building)
+            .where(Building.term_id == term_id)
+            .order_by(Building.id.asc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+@router.post("/buildings", response_model=BuildingRead, status_code=201)
+def create_building(payload: BuildingCreate, db: Session = Depends(get_db)) -> Building:
+    ensure_term_writable(db, payload.term_id)
+    b = Building(**payload.model_dump())
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    return b
+
+
+@router.delete("/buildings/{building_id}", status_code=204)
+def delete_building(building_id: int, db: Session = Depends(get_db)) -> None:
+    b = db.get(Building, building_id)
+    if not b:
+        raise HTTPException(status_code=404, detail="Bina / Blok bulunamadı.")
+    ensure_term_writable(db, b.term_id)
+    db.delete(b)
     db.commit()
 
 

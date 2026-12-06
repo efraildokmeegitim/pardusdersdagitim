@@ -245,3 +245,63 @@ def test_api_solve_move_lock_and_compare(client: TestClient) -> None:
     )
     assert cmp_res.status_code == 200
     assert len(cmp_res.json()["changes"]) > 0
+
+
+
+def test_solver_minimizes_building_switches():
+    # Bir öğretmen 2 saat Ana Bina, 2 saat Atölye Binası dersine giriyor; 2 günlük programda bina geçişi 0 olmalı
+    data = SolverInput(
+        max_daily_periods=4,
+        shift_mode="Normal",
+        night_shift_start_period=9,
+        classes={
+            1: ClassSpec(
+                id=1,
+                name="10-A",
+                shift="Tam Gün",
+                daily_hours_matrix={0: 2, 1: 2, 2: 0, 3: 0, 4: 0},
+                ibe_days=[],
+                building="Ana Bina",
+            ),
+            2: ClassSpec(
+                id=2,
+                name="10-B",
+                shift="Tam Gün",
+                daily_hours_matrix={0: 2, 1: 2, 2: 0, 3: 0, 4: 0},
+                ibe_days=[],
+                building="Atölye Binası",
+            ),
+        },
+        teachers={
+            1: TeacherSpec(id=1, full_name="Öğretmen 1", is_active=True, closed_slots={}),
+        },
+        rooms={
+            1: RoomSpec(id=1, name="D-101", closed_slots={}, building="Ana Bina"),
+            2: RoomSpec(id=2, name="Atölye-1", closed_slots={}, building="Atölye Binası"),
+        },
+        assignments=[
+            AssignmentSpec(
+                id=1,
+                class_id=1,
+                subject_id=1,
+                subject_name="Kültür",
+                short_code="KLT",
+                weekly_hours=2,
+                block_pattern="2",
+                members=[GroupMemberSpec(1, "Öğretmen 1", 1, "D-101", "G1")],
+            ),
+            AssignmentSpec(
+                id=2,
+                class_id=2,
+                subject_id=2,
+                subject_name="Atölye",
+                short_code="ATL",
+                weekly_hours=2,
+                block_pattern="2",
+                members=[GroupMemberSpec(1, "Öğretmen 1", 2, "Atölye-1", "G1")],
+            ),
+        ],
+    )
+    res = solve_timetable(data)
+    assert res.status in ("optimal", "feasible")
+    assert res.stats["building_switches"] == 0

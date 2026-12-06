@@ -43,6 +43,7 @@ class ClassSpec:
     shift: str
     daily_hours_matrix: dict[int, int]
     ibe_days: list[int]
+    building: str = "Ana Bina"
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,19 @@ class RoomSpec:
     id: int
     name: str
     closed_slots: dict[int, set[int]]
+    building: str = "Ana Bina"
+
+
+def _assignment_building(
+    a: AssignmentSpec,
+    classes: dict[int, ClassSpec],
+    rooms: dict[int, RoomSpec],
+) -> str:
+    for m in a.members:
+        if m.room_id is not None and m.room_id in rooms:
+            return rooms[m.room_id].building or "Ana Bina"
+    cls = classes.get(a.class_id)
+    return (cls.building if cls else "Ana Bina") or "Ana Bina"
 
 
 @dataclass(frozen=True)
@@ -398,6 +412,10 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
     room_period_vars: dict[tuple[int, int, int], list[cp_model.IntVar]] = defaultdict(list)
     assign_day_vars: dict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(list)
     assign_period_vars: dict[tuple[int, int, int], list[cp_model.IntVar]] = defaultdict(list)
+    teacher_bldg_period: dict[tuple[int, str, int, int], list[cp_model.IntVar]] = defaultdict(list)
+    class_bldg_period: dict[tuple[int, str, int, int], list[cp_model.IntVar]] = defaultdict(list)
+    teacher_bldgs: dict[int, set[str]] = defaultdict(set)
+    class_bldgs: dict[int, set[str]] = defaultdict(set)
 
     locked_by_assign: dict[int, set[tuple[int, int]]] = defaultdict(set)
     for ls in data.locked_slots:
@@ -409,6 +427,10 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
 
     for a in data.assignments:
         cls = data.classes[a.class_id]
+        a_bldg = _assignment_building(a, data.classes, data.rooms)
+        class_bldgs[a.class_id].add(a_bldg)
+        for m in a.members:
+            teacher_bldgs[m.teacher_id].add(a_bldg)
         blocks = parse_block_pattern(a.weekly_hours, a.block_pattern)
 
         for b_idx, length in enumerate(blocks):
@@ -449,8 +471,10 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
                     for p in span:
                         class_period_vars[(a.class_id, d, p)].append(var)
                         assign_period_vars[(a.id, d, p)].append(var)
+                        class_bldg_period[(a.class_id, a_bldg, d, p)].append(var)
                         for m in a.members:
                             teacher_period_vars[(m.teacher_id, d, p)].append(var)
+                            teacher_bldg_period[(m.teacher_id, a_bldg, d, p)].append(var)
                             if m.room_id is not None:
                                 room_period_vars[(m.room_id, d, p)].append(var)
 
@@ -524,6 +548,33 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
             # Erken saatlere hafif tercih
             objective_terms.append((-start_p) * var)
 
+    # Çoklu bina geçiş minimizasyonu (öğretmen ve sınıflar için ardışık derslerde bina değişimini azalt)
+    sw_idx = 0
+    for entity_map, bldg_period_map, prefix in (
+        (teacher_bldgs, teacher_bldg_period, "tsw"),
+        (class_bldgs, class_bldg_period, "csw"),
+    ):
+        for ent_id, bldgs in entity_map.items():
+            if len(bldgs) < 2:
+                continue
+            bldg_list = sorted(bldgs)
+            for d in DAYS:
+                for p in range(1, data.max_daily_periods):
+                    for b1 in bldg_list:
+                        v1 = bldg_period_map.get((ent_id, b1, d, p))
+                        if not v1:
+                            continue
+                        for b2 in bldg_list:
+                            if b1 == b2:
+                                continue
+                            v2 = bldg_period_map.get((ent_id, b2, d, p + 1))
+                            if not v2:
+                                continue
+                            sw = model.NewBoolVar(f"{prefix}_{sw_idx}")
+                            sw_idx += 1
+                            model.Add(sw >= sum(v1) + sum(v2) - 1)
+                            objective_terms.append(-25 * sw)
+
     if objective_terms:
         model.Maximize(sum(objective_terms))
 
@@ -561,6 +612,26 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
                     break
 
     placed.sort(key=lambda s: (s.day, s.period, s.assignment_id))
+
+    # Bina geçiş sayısını hesapla
+    assign_map = {a.id: a for a in data.assignments}
+    t_day_slot_bldg: dict[tuple[int, int, int], str] = {}
+    for s in placed:
+        a_obj = assign_map.get(s.assignment_id)
+        if not a_obj:
+            continue
+        bldg = _assignment_building(a_obj, data.classes, data.rooms)
+        for m in a_obj.members:
+            t_day_slot_bldg[(m.teacher_id, s.day, s.period)] = bldg
+    building_switches = 0
+    for t_id in teacher_bldgs:
+        for d in DAYS:
+            for p in range(1, data.max_daily_periods):
+                b1 = t_day_slot_bldg.get((t_id, d, p))
+                b2 = t_day_slot_bldg.get((t_id, d, p + 1))
+                if b1 and b2 and b1 != b2:
+                    building_switches += 1
+
     return SolveResult(
         status="optimal" if status == cp_model.OPTIMAL else "feasible",
         message=(
@@ -568,7 +639,7 @@ def solve_timetable(data: SolverInput, time_limit_seconds: float = 15.0) -> Solv
         ),
         slots=placed,
         solve_time_ms=elapsed_ms,
-        stats={"total_slots": len(placed)},
+        stats={"total_slots": len(placed), "building_switches": building_switches},
     )
 
 

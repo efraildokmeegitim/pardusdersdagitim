@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Download, Lock, Play, Plus, RefreshCw, Trash2, Unlock } from "lucide-react";
-import type { AcademicTerm, ProgramVersion } from "../types/definitions";
+import type { AcademicTerm, Building, ProgramVersion } from "../types/definitions";
 import type { DutyAssignmentDetail, DutyLocation } from "../types/duty";
 import {
   createDutyLocation,
   deleteDutyLocation,
   getDutySchedule,
   getReportUrl,
+  listBuildings,
   listDutyLocations,
   rotateDutySchedule,
   solveDutySchedule,
@@ -24,23 +25,27 @@ export function DutySchedule({
   selectedVersion,
 }: DutyScheduleProps) {
   const [locations, setLocations] = useState<DutyLocation[]>([]);
+  const [buildings, setBuildings] = useState<Building[]>([]);
   const [assignments, setAssignments] = useState<DutyAssignmentDetail[]>([]);
   const [rotationIndex, setRotationIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
   const [locName, setLocName] = useState("");
+  const [locBuilding, setLocBuilding] = useState("Ana Bina");
   const [locShift, setLocShift] = useState<DutyLocation["shift"]>("Tam Gün");
   const [locReq, setLocReq] = useState(1);
 
   const loadData = useCallback(async () => {
     if (!selectedTerm || !selectedVersion) return;
-    const [locs, sched] = await Promise.all([
+    const [locs, sched, bldgs] = await Promise.all([
       listDutyLocations(selectedTerm.id),
       getDutySchedule(selectedTerm.id, selectedVersion.id, rotationIndex),
+      listBuildings(selectedTerm.id),
     ]);
     setLocations(locs);
     setAssignments(sched);
+    setBuildings(bldgs);
   }, [selectedTerm, selectedVersion, rotationIndex]);
 
   useEffect(() => {
@@ -53,6 +58,7 @@ export function DutySchedule({
     await createDutyLocation({
       term_id: selectedTerm.id,
       name: locName.trim(),
+      building: locBuilding || "Ana Bina",
       shift: locShift,
       required_teachers: locReq,
       is_active: true,
@@ -190,7 +196,7 @@ export function DutySchedule({
         {!readonly && (
           <form
             onSubmit={handleAddLocation}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+            className="grid grid-cols-1 sm:grid-cols-5 gap-2.5"
           >
             <input
               type="text"
@@ -200,6 +206,21 @@ export function DutySchedule({
               onChange={(e) => setLocName(e.target.value)}
               className="sm:col-span-2 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
             />
+            <select
+              value={locBuilding}
+              onChange={(e) => setLocBuilding(e.target.value)}
+              className="px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm"
+              title="Bina / Blok"
+            >
+              {(buildings.length > 0
+                ? buildings.map((b) => b.name)
+                : ["Ana Bina", "A Blok Atölye", "B Blok Atölye"]
+              ).map((bName) => (
+                <option key={bName} value={bName}>
+                  {bName}
+                </option>
+              ))}
+            </select>
             <select
               value={locShift}
               onChange={(e) =>
@@ -239,6 +260,9 @@ export function DutySchedule({
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
             >
               <span className="font-medium">{loc.name}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px]">
+                {loc.building || "Ana Bina"}
+              </span>
               <span className="text-[var(--text-secondary)]">
                 ({loc.shift} • {loc.required_teachers} kişi)
               </span>

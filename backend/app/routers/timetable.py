@@ -93,6 +93,7 @@ def _build_solver_input(
             shift=c.shift,
             daily_hours_matrix={int(k): int(v) for k, v in c.daily_hours_matrix.items()},
             ibe_days=list(c.ibe_days),
+            building=c.building,
         )
         for c in classes_db
     }
@@ -110,6 +111,7 @@ def _build_solver_input(
             id=r.id,
             name=r.name,
             closed_slots={int(k): set(v) for k, v in r.closed_slots.items()},
+            building=r.building,
         )
         for r in rooms_db
     }

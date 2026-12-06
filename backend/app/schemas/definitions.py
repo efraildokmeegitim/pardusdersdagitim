@@ -125,10 +125,27 @@ class DepartmentRead(OrmBase):
     chief_teacher_id: int | None
 
 
+# --- Buildings ---
+class BuildingCreate(BaseModel):
+    term_id: int
+    name: str = Field(..., min_length=1, max_length=80)
+    code: str = Field(default="", max_length=20)
+    description: str = Field(default="", max_length=200)
+
+
+class BuildingRead(OrmBase):
+    id: int
+    term_id: int
+    name: str
+    code: str
+    description: str
+
+
 # --- Rooms ---
 class RoomCreate(BaseModel):
     term_id: int
     name: str = Field(..., min_length=1, max_length=120)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
     room_type: Literal["Normal", "Atölye", "Laboratuvar", "Spor Salonu"] = "Normal"
     capacity: int = Field(default=30, ge=1, le=500)
     department_id: int | None = None
@@ -137,6 +154,7 @@ class RoomCreate(BaseModel):
 
 class RoomUpdate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
     room_type: Literal["Normal", "Atölye", "Laboratuvar", "Spor Salonu"] = "Normal"
     capacity: int = Field(default=30, ge=1, le=500)
     department_id: int | None = None
@@ -147,6 +165,7 @@ class RoomRead(OrmBase):
     id: int
     term_id: int
     name: str
+    building: str
     room_type: str
     capacity: int
     department_id: int | None
@@ -256,6 +275,7 @@ class TeacherRead(OrmBase):
 class ClassRoomCreate(BaseModel):
     term_id: int
     name: str = Field(..., min_length=1, max_length=80)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
     grade_level: int = Field(default=9, ge=1, le=12)
     shift: Literal["Tam Gün", "Sabahçı", "Öğlenci"] = "Tam Gün"
     department_id: int | None = None
@@ -268,6 +288,7 @@ class ClassRoomCreate(BaseModel):
 
 class ClassRoomUpdate(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
     grade_level: int = Field(default=9, ge=1, le=12)
     shift: Literal["Tam Gün", "Sabahçı", "Öğlenci"] = "Tam Gün"
     department_id: int | None = None
@@ -282,6 +303,7 @@ class ClassRoomRead(OrmBase):
     id: int
     term_id: int
     name: str
+    building: str
     grade_level: int
     shift: str
     department_id: int | None

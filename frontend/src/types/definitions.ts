@@ -61,10 +61,19 @@ export interface Department {
   chief_teacher_id: number | null;
 }
 
+export interface Building {
+  id: number;
+  term_id: number;
+  name: string;
+  code: string;
+  description: string;
+}
+
 export interface Room {
   id: number;
   term_id: number;
   name: string;
+  building: string;
   room_type: "Normal" | "Atölye" | "Laboratuvar" | "Spor Salonu";
   capacity: number;
   department_id: number | null;
@@ -110,6 +119,7 @@ export interface ClassRoom {
   id: number;
   term_id: number;
   name: string;
+  building: string;
   grade_level: number;
   shift: "Tam Gün" | "Sabahçı" | "Öğlenci";
   department_id: number | null;

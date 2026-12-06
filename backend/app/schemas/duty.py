@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class DutyLocationCreate(BaseModel):
     term_id: int
     name: str = Field(..., min_length=2, max_length=120)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
     shift: Literal["Tam Gün", "Sabahçı", "Öğlenci"] = "Tam Gün"
     required_teachers: int = Field(default=1, ge=1, le=10)
     is_active: bool = True
@@ -16,6 +17,7 @@ class DutyLocationRead(BaseModel):
     id: int
     term_id: int
     name: str
+    building: str
     shift: str
     required_teachers: int
     is_active: bool
