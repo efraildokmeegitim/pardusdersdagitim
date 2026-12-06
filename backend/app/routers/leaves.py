@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.services.audit import record_audit
 from app.models.core import (
     Assignment,
     ClassRoom,
@@ -121,6 +122,14 @@ def create_leave(
 
     lv = TeacherLeave(**payload.model_dump())
     db.add(lv)
+    db.flush()
+    record_audit(
+        db,
+        action="IZIN_EKLE",
+        entity_type="leave",
+        entity_id=lv.id,
+        new_value=f"{teacher.full_name}: {payload.leave_type} ({payload.start_date})",
+    )
     db.commit()
     db.refresh(lv)
     return _leave_to_read(lv, teacher)

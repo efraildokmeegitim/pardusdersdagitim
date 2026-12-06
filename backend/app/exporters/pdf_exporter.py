@@ -491,3 +491,67 @@ def build_exam_room_lists_pdf(
         story.append(Paragraph("Sınav salonu bulunamadı.", sub_st))
     doc.build(story)
     return buf.getvalue()
+
+
+def build_ibe_forms_pdf(
+    school_name: str,
+    term_name: str,
+    placements: list[dict],
+    form_type: str = "coordinator",
+) -> bytes:
+    """MTAL Aylık Koordinatörlük Görev Formu veya İşletme Devam Çizelgesi PDF."""
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+    )
+    title_st, sub_st, _ = _styles()
+    heading = (
+        "AYLIK KOORDİNATÖRLÜK GÖREV FORMU"
+        if form_type == "coordinator"
+        else "İŞLETMELERDE BECERİ EĞİTİMİ DEVAM ÇİZELGESİ"
+    )
+    story = [
+        Paragraph(f"{school_name} — {heading}", title_st),
+        Paragraph(f"Dönem: {term_name}", sub_st),
+        Spacer(1, 4 * mm),
+    ]
+
+    if form_type == "coordinator":
+        rows: list[list] = [
+            ["Koordinatör Öğretmen", "İşletme Adı", "Öğrenci", "Sınıf", "Denetim Günü", "Saat"]
+        ]
+        for p in placements:
+            rows.append(
+                [
+                    p["coordinator_name"],
+                    p["business_name"],
+                    f"{p['student_no']} {p['student_name']}".strip(),
+                    p["class_name"],
+                    DAY_NAMES_FULL[p["supervision_day"]],
+                    p["weekly_hours"],
+                ]
+            )
+    else:
+        rows = [["Öğrenci No", "Ad Soyad", "Sınıf", "İşletme", "Koordinatör", "İmza"]]
+        for p in placements:
+            rows.append(
+                [
+                    p["student_no"],
+                    p["student_name"],
+                    p["class_name"],
+                    p["business_name"],
+                    p["coordinator_name"],
+                    " ",
+                ]
+            )
+
+    tbl = Table(rows, repeatRows=1)
+    tbl.setStyle(_bw_table_style(8))
+    story.append(tbl)
+    doc.build(story)
+    return buf.getvalue()

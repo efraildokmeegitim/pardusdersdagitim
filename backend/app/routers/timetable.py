@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.config import BASE_DIR, settings
 from app.database import get_db
+from app.services.audit import record_audit
 from app.services.backup import create_backup
 from app.engines.timetable_solver import (
     AssignmentSpec,
@@ -328,6 +329,13 @@ def solve_program(
                     is_night_shift=slot.period >= settings_obj.night_shift_start_period,
                 )
             )
+        record_audit(
+            db,
+            action="DERS_PROGRAMI_DAGIT",
+            entity_type="program_version",
+            entity_id=payload.program_version_id,
+            new_value=f"{len(result.slots)} slot",
+        )
         db.commit()
 
     slots = _list_slot_details(db, payload.term_id, payload.program_version_id)

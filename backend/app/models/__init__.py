@@ -1,7 +1,9 @@
 from app.models.core import (
     AcademicTerm,
+    Announcement,
     Assignment,
     AssignmentTeacher,
+    AuditLog,
     CalendarEvent,
     ClassRoom,
     Department,
@@ -14,6 +16,8 @@ from app.models.core import (
     ExamRoom,
     ExamSeating,
     ExamStudent,
+    IbeBusiness,
+    IbePlacement,
     ProgramVersion,
     Room,
     SchoolSettings,
@@ -22,12 +26,15 @@ from app.models.core import (
     Teacher,
     TeacherLeave,
     TimetableSlot,
+    User,
 )
 
 __all__ = [
     "AcademicTerm",
+    "Announcement",
     "Assignment",
     "AssignmentTeacher",
+    "AuditLog",
     "CalendarEvent",
     "ClassRoom",
     "Department",
@@ -40,6 +47,8 @@ __all__ = [
     "ExamRoom",
     "ExamSeating",
     "ExamStudent",
+    "IbeBusiness",
+    "IbePlacement",
     "ProgramVersion",
     "Room",
     "SchoolSettings",
@@ -48,4 +57,5 @@ __all__ = [
     "Teacher",
     "TeacherLeave",
     "TimetableSlot",
+    "User",
 ]

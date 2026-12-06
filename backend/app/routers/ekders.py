@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import BASE_DIR, settings
 from app.database import get_db
+from app.services.audit import record_audit
 from app.services.backup import create_backup
 from app.engines.ekders_calc import (
     SUMMED_FIELDS,
@@ -430,6 +431,7 @@ def override_ekders_cell(
         raise HTTPException(status_code=400, detail="Geçersiz puantaj alanı.")
 
     teacher = db.get(Teacher, row.teacher_id)
+    old_val = str(getattr(row, payload.field, ""))
     overrides = dict(row.manual_overrides or {})
     overrides[payload.field] = payload.value
     row.manual_overrides = overrides
@@ -458,6 +460,14 @@ def override_ekders_cell(
     setattr(row, payload.field, getattr(temp, payload.field))
     row.total_hours = temp.total_hours
     row.sgk_days = temp.sgk_days
+    record_audit(
+        db,
+        action="EKDERS_DUZELTME",
+        entity_type="ekders_monthly",
+        entity_id=row.id,
+        old_value=f"{payload.field}={old_val}",
+        new_value=f"{payload.field}={payload.value}",
+    )
     db.commit()
     db.refresh(row)
     return _to_monthly_read(row, teacher)

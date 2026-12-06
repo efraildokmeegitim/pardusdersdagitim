@@ -12,7 +12,9 @@ from app.routers.duty import router as duty_router
 from app.routers.ekders import router as ekders_router
 from app.routers.exams import router as exams_router
 from app.routers.health import router as health_router
+from app.routers.ibe import router as ibe_router
 from app.routers.imports import router as imports_router
+from app.routers.kiosk_auth import router as kiosk_auth_router
 from app.routers.leaves import router as leaves_router
 from app.routers.reports import router as reports_router
 from app.routers.terms import router as terms_router
@@ -51,6 +53,8 @@ app.include_router(leaves_router)
 app.include_router(ekders_router)
 app.include_router(reports_router)
 app.include_router(exams_router)
+app.include_router(ibe_router)
+app.include_router(kiosk_auth_router)
 
 
 def _mount_frontend(application: FastAPI, dist_dir: Path) -> None:

@@ -11,6 +11,8 @@ import { Definitions } from "./pages/Definitions";
 import { DutySchedule } from "./pages/DutySchedule";
 import { EkDers } from "./pages/EkDers";
 import { Exams } from "./pages/Exams";
+import { IbeManagement } from "./pages/IbeManagement";
+import { KioskBoard } from "./pages/KioskBoard";
 import { Leaves } from "./pages/Leaves";
 import { Settings } from "./pages/Settings";
 import { Timetable } from "./pages/Timetable";
@@ -140,6 +142,13 @@ export function App() {
     versions.find((v) => v.id === selectedVersionId) ?? null;
   const activeNavMeta = NAV_ITEMS.find((item) => item.key === activeNav);
 
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/kiosk")
+  ) {
+    return <KioskBoard />;
+  }
+
   return (
     <Layout
       activeNav={activeNav}
@@ -194,6 +203,13 @@ export function App() {
         <EkDers selectedTerm={selectedTerm} />
       ) : activeNav === "exams" ? (
         <Exams selectedTerm={selectedTerm} />
+      ) : activeNav === "ibe" ? (
+        <IbeManagement
+          selectedTerm={selectedTerm}
+          selectedVersion={selectedVersion}
+        />
+      ) : activeNav === "kiosk" ? (
+        <KioskBoard />
       ) : activeNav === "settings" ? (
         <Settings
           selectedTerm={selectedTerm}

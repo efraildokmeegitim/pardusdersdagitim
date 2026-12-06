@@ -499,3 +499,78 @@ class ExamProctor(Base):
         Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
     )
     role: Mapped[str] = mapped_column(String(40), default="Salon Başkanı", nullable=False)
+
+
+class IbeBusiness(Base):
+    __tablename__ = "ibe_businesses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    sector: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    address: Mapped[str] = mapped_column(String(250), default="", nullable=False)
+    contact_person: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    phone: Mapped[str] = mapped_column(String(30), default="", nullable=False)
+    master_trainer: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+
+
+class IbePlacement(Base):
+    __tablename__ = "ibe_placements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    business_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("ibe_businesses.id", ondelete="CASCADE"), nullable=False
+    )
+    student_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    student_no: Mapped[str] = mapped_column(String(30), default="", nullable=False)
+    class_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("classes.id", ondelete="SET NULL"), nullable=True
+    )
+    coordinator_teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    supervision_day: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    weekly_hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+
+
+class Announcement(Base):
+    __tablename__ = "announcements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    body: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    role: Mapped[str] = mapped_column(String(40), default="Müdür Yardımcısı", nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(60), default="Sistem", nullable=False)
+    user_role: Mapped[str] = mapped_column(String(40), default="İdare", nullable=False)
+    action: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    old_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    new_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)

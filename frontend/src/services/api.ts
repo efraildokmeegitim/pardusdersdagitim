@@ -38,6 +38,15 @@ import type {
   ExamGenerateResponse,
   ExamRecord,
 } from "../types/exams";
+import type {
+  AnnouncementRecord,
+  AuditLogRecord,
+  IbeBusiness,
+  IbeConflict,
+  IbePlacementDetail,
+  KioskBoardData,
+  UserRecord,
+} from "../types/ibe_kiosk";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -700,4 +709,112 @@ export function generateExamPlan(
 
 export function getExamDetail(examId: number): Promise<ExamDetailResponse> {
   return request<ExamDetailResponse>(`/api/exams/${examId}/detail`);
+}
+
+// --- MTAL İBE ---
+export function listIbeBusinesses(termId: number): Promise<IbeBusiness[]> {
+  return request<IbeBusiness[]>(`/api/ibe/businesses?term_id=${termId}`);
+}
+
+export function createIbeBusiness(
+  payload: Omit<IbeBusiness, "id">
+): Promise<IbeBusiness> {
+  return request<IbeBusiness>("/api/ibe/businesses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteIbeBusiness(id: number): Promise<void> {
+  return request<void>(`/api/ibe/businesses/${id}`, { method: "DELETE" });
+}
+
+export function listIbePlacements(termId: number): Promise<IbePlacementDetail[]> {
+  return request<IbePlacementDetail[]>(`/api/ibe/placements?term_id=${termId}`);
+}
+
+export function createIbePlacement(payload: {
+  term_id: number;
+  business_id: number;
+  student_name: string;
+  student_no: string;
+  class_id: number | null;
+  coordinator_teacher_id: number;
+  supervision_day: number;
+  weekly_hours: number;
+}): Promise<IbePlacementDetail> {
+  return request<IbePlacementDetail>("/api/ibe/placements", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteIbePlacement(id: number): Promise<void> {
+  return request<void>(`/api/ibe/placements/${id}`, { method: "DELETE" });
+}
+
+export function checkIbeConflicts(
+  termId: number,
+  programVersionId?: number | null
+): Promise<IbeConflict[]> {
+  const q = programVersionId ? `&program_version_id=${programVersionId}` : "";
+  return request<IbeConflict[]>(`/api/ibe/conflicts?term_id=${termId}${q}`);
+}
+
+// --- Kiosk, Auth & Audit ---
+export function getKioskBoard(date?: string): Promise<KioskBoardData> {
+  const q = date ? `?date=${date}` : "";
+  return request<KioskBoardData>(`/api/kiosk/board${q}`);
+}
+
+export function listAnnouncements(termId: number): Promise<AnnouncementRecord[]> {
+  return request<AnnouncementRecord[]>(
+    `/api/kiosk/announcements?term_id=${termId}`
+  );
+}
+
+export function createAnnouncement(payload: {
+  term_id: number;
+  title: string;
+  body: string;
+  is_active: boolean;
+}): Promise<AnnouncementRecord> {
+  return request<AnnouncementRecord>("/api/kiosk/announcements", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAnnouncement(id: number): Promise<void> {
+  return request<void>(`/api/kiosk/announcements/${id}`, { method: "DELETE" });
+}
+
+export function loginUser(payload: {
+  username: string;
+  password: string;
+}): Promise<{ token: string; user: UserRecord }> {
+  return request<{ token: string; user: UserRecord }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listUsers(): Promise<UserRecord[]> {
+  return request<UserRecord[]>("/api/auth/users");
+}
+
+export function createUser(payload: {
+  username: string;
+  full_name: string;
+  role: UserRecord["role"];
+  password: string;
+}): Promise<UserRecord> {
+  return request<UserRecord>("/api/auth/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listAuditLogs(limit = 100): Promise<AuditLogRecord[]> {
+  return request<AuditLogRecord[]>(`/api/audit-logs?limit=${limit}`);
 }
