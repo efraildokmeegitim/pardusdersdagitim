@@ -423,3 +423,79 @@ class EkDersMonthly(Base):
     sgk_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     total_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     manual_overrides: Mapped[dict[str, int]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class Exam(Base):
+    __tablename__ = "exams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    exam_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    period: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ExamStudent(Base):
+    __tablename__ = "exam_students"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    student_no: Mapped[str] = mapped_column(String(30), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    class_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    grade_level: Mapped[int] = mapped_column(Integer, default=9, nullable=False)
+
+
+class ExamRoom(Base):
+    __tablename__ = "exam_rooms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    room_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
+    )
+    room_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    rows: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    cols: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
+    capacity: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+
+
+class ExamSeating(Base):
+    __tablename__ = "exam_seating"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exam_room_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exam_rooms.id", ondelete="CASCADE"), nullable=False
+    )
+    student_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exam_students.id", ondelete="CASCADE"), nullable=False
+    )
+    seat_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    seat_col: Mapped[int] = mapped_column(Integer, nullable=False)
+    seat_no: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class ExamProctor(Base):
+    __tablename__ = "exam_proctors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exam_room_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exam_rooms.id", ondelete="CASCADE"), nullable=False
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(40), default="Salon Başkanı", nullable=False)

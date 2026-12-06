@@ -431,3 +431,63 @@ def build_teacher_personal_zip(
 
     zip_buf.seek(0)
     return zip_buf.getvalue()
+
+
+def build_exam_room_lists_pdf(
+    school_name: str,
+    exam_name: str,
+    exam_date: str,
+    period: int,
+    room_details: list[dict],
+) -> bytes:
+    """Kelebek Sınav Salon Kapı Listesi ve Yoklama Tutanağı PDF."""
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=14 * mm,
+        rightMargin=14 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+    )
+    title_st, sub_st, _ = _styles()
+    story: list = []
+
+    for idx, room in enumerate(room_details):
+        if idx > 0:
+            story.append(PageBreak())
+        proctors_txt = ", ".join(
+            f"{p['teacher_name']} ({p['role']})" for p in room.get("proctors", [])
+        ) or "Atanmadı"
+        story.append(
+            Paragraph(
+                f"{school_name} — {exam_name} ({room['room_name']})", title_st
+            )
+        )
+        story.append(
+            Paragraph(
+                f"Tarih: {exam_date} | {period}. Ders | Gözetmen: {proctors_txt}",
+                sub_st,
+            )
+        )
+        story.append(Spacer(1, 4 * mm))
+
+        rows: list[list] = [["Sıra No", "Okul No", "Ad Soyad", "Sınıf", "İmza"]]
+        for seat in room.get("seats", []):
+            rows.append(
+                [
+                    seat["seat_no"],
+                    seat["student_no"],
+                    seat["full_name"],
+                    seat["class_name"],
+                    " ",
+                ]
+            )
+        tbl = Table(rows, repeatRows=1)
+        tbl.setStyle(_bw_table_style(8))
+        story.append(tbl)
+
+    if not story:
+        story.append(Paragraph("Sınav salonu bulunamadı.", sub_st))
+    doc.build(story)
+    return buf.getvalue()

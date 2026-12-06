@@ -33,6 +33,11 @@ import type {
   SubstitutionRecord,
 } from "../types/leaves";
 import type { EkDersMonthly, ExamCommission } from "../types/ekders";
+import type {
+  ExamDetailResponse,
+  ExamGenerateResponse,
+  ExamRecord,
+} from "../types/exams";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -632,4 +637,67 @@ export function restoreBackup(
       body: JSON.stringify({ filename, target_dir: targetDir || null }),
     }
   );
+}
+
+// --- Kelebek Sınav ---
+export function listExams(termId: number): Promise<ExamRecord[]> {
+  return request<ExamRecord[]>(`/api/exams?term_id=${termId}`);
+}
+
+export function createExam(payload: {
+  term_id: number;
+  name: string;
+  exam_date: string;
+  period: number;
+}): Promise<ExamRecord> {
+  return request<ExamRecord>("/api/exams", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteExam(examId: number): Promise<void> {
+  return request<void>(`/api/exams/${examId}`, { method: "DELETE" });
+}
+
+export function seedSampleExamStudents(examId: number): Promise<{ created: number }> {
+  return request<{ created: number }>(`/api/exams/${examId}/seed-sample-students`, {
+    method: "POST",
+  });
+}
+
+export function importExamStudents(
+  examId: number,
+  file: File
+): Promise<{ created: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<{ created: number }>(`/api/exams/${examId}/import-students`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function addExamRoom(
+  examId: number,
+  payload: { room_name: string; rows: number; cols: number; capacity: number }
+): Promise<unknown> {
+  return request(`/api/exams/${examId}/rooms`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function generateExamPlan(
+  examId: number,
+  proctorsPerRoom = 1
+): Promise<ExamGenerateResponse> {
+  return request<ExamGenerateResponse>(`/api/exams/${examId}/generate`, {
+    method: "POST",
+    body: JSON.stringify({ proctors_per_room: proctorsPerRoom }),
+  });
+}
+
+export function getExamDetail(examId: number): Promise<ExamDetailResponse> {
+  return request<ExamDetailResponse>(`/api/exams/${examId}/detail`);
 }

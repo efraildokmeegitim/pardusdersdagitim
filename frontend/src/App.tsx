@@ -10,6 +10,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
 import { DutySchedule } from "./pages/DutySchedule";
 import { EkDers } from "./pages/EkDers";
+import { Exams } from "./pages/Exams";
 import { Leaves } from "./pages/Leaves";
 import { Settings } from "./pages/Settings";
 import { Timetable } from "./pages/Timetable";
@@ -191,6 +192,8 @@ export function App() {
         <Leaves selectedTerm={selectedTerm} />
       ) : activeNav === "ekders" ? (
         <EkDers selectedTerm={selectedTerm} />
+      ) : activeNav === "exams" ? (
+        <Exams selectedTerm={selectedTerm} />
       ) : activeNav === "settings" ? (
         <Settings
           selectedTerm={selectedTerm}

@@ -10,6 +10,7 @@ from app.database import init_db
 from app.routers.definitions import router as definitions_router
 from app.routers.duty import router as duty_router
 from app.routers.ekders import router as ekders_router
+from app.routers.exams import router as exams_router
 from app.routers.health import router as health_router
 from app.routers.imports import router as imports_router
 from app.routers.leaves import router as leaves_router
@@ -49,6 +50,7 @@ app.include_router(duty_router)
 app.include_router(leaves_router)
 app.include_router(ekders_router)
 app.include_router(reports_router)
+app.include_router(exams_router)
 
 
 def _mount_frontend(application: FastAPI, dist_dir: Path) -> None:
