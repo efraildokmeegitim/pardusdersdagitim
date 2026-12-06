@@ -45,14 +45,17 @@ interface TimetableProps {
   selectedTerm: AcademicTerm | null;
   versions: ProgramVersion[];
   selectedVersion: ProgramVersion | null;
+  initialTarget?: { viewMode: ViewMode; entityId: number } | null;
 }
 
 export function Timetable({
   selectedTerm,
   versions,
   selectedVersion,
+  initialTarget,
 }: TimetableProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("class");
+  const [entitySearch, setEntitySearch] = useState("");
   const [classes, setClasses] = useState<ClassRoom[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -105,16 +108,33 @@ export function Timetable({
   }, [loadData]);
 
   useEffect(() => {
+    if (initialTarget) {
+      setViewMode(initialTarget.viewMode);
+      setSelectedEntityId(initialTarget.entityId);
+      setEntitySearch("");
+    }
+  }, [initialTarget]);
+
+  useEffect(() => {
+    if (initialTarget && initialTarget.viewMode === viewMode) {
+      return;
+    }
     if (viewMode === "class" && classes.length > 0) {
-      setSelectedEntityId(classes[0].id);
+      if (!classes.some((c) => c.id === selectedEntityId)) {
+        setSelectedEntityId(classes[0].id);
+      }
     } else if (viewMode === "teacher" && teachers.length > 0) {
-      setSelectedEntityId(teachers[0].id);
+      if (!teachers.some((t) => t.id === selectedEntityId)) {
+        setSelectedEntityId(teachers[0].id);
+      }
     } else if (viewMode === "room" && rooms.length > 0) {
-      setSelectedEntityId(rooms[0].id);
+      if (!rooms.some((r) => r.id === selectedEntityId)) {
+        setSelectedEntityId(rooms[0].id);
+      }
     } else {
       setSelectedEntityId(null);
     }
-  }, [viewMode, classes, teachers, rooms]);
+  }, [viewMode, classes, teachers, rooms, initialTarget, selectedEntityId]);
 
   const maxPeriods = settings?.max_daily_periods ?? 12;
   const readonly = selectedTerm?.is_readonly ?? false;
@@ -510,19 +530,66 @@ export function Timetable({
           ))}
         </div>
 
+        <input
+          type="text"
+          value={entitySearch}
+          onChange={(e) => {
+            const q = e.target.value;
+            setEntitySearch(q);
+            const nq = q.trim().toLocaleLowerCase("tr");
+            if (!nq) return;
+            if (viewMode === "class") {
+              const hit = classes.find((c) => c.name.toLocaleLowerCase("tr").includes(nq));
+              if (hit) setSelectedEntityId(hit.id);
+            } else if (viewMode === "teacher") {
+              const hit = teachers.find(
+                (t) =>
+                  t.full_name.toLocaleLowerCase("tr").includes(nq) ||
+                  t.branch.toLocaleLowerCase("tr").includes(nq)
+              );
+              if (hit) setSelectedEntityId(hit.id);
+            } else {
+              const hit = rooms.find((r) => r.name.toLocaleLowerCase("tr").includes(nq));
+              if (hit) setSelectedEntityId(hit.id);
+            }
+          }}
+          placeholder={
+            viewMode === "class"
+              ? "Şube ara..."
+              : viewMode === "teacher"
+                ? "Öğretmen veya branş ara..."
+                : "Derslik / atölye ara..."
+          }
+          className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs w-48"
+        />
+
         <select
           value={selectedEntityId ?? ""}
           onChange={(e) => setSelectedEntityId(Number(e.target.value))}
           className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium min-w-[220px]"
         >
           {viewMode === "class" &&
-            classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            classes
+              .filter((c) =>
+                !entitySearch.trim() ||
+                c.name.toLocaleLowerCase("tr").includes(entitySearch.trim().toLocaleLowerCase("tr"))
+              )
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.building || "Ana Bina"})
+                </option>
+              ))}
           {viewMode === "teacher" &&
-            teachers.map((t) => (
+            teachers
+              .filter((t) => {
+                const nq = entitySearch.trim().toLocaleLowerCase("tr");
+                return (
+                  !nq ||
+                  t.full_name.toLocaleLowerCase("tr").includes(nq) ||
+                  t.branch.toLocaleLowerCase("tr").includes(nq)
+                );
+              })
+              .map((t) => (
               <option key={t.id} value={t.id}>
                 {t.full_name} ({t.branch})
               </option>

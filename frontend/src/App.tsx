@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Info } from "lucide-react";
+import { CommandPalette } from "./components/CommandPalette";
 import {
   Layout,
   NAV_ITEMS,
@@ -46,6 +47,11 @@ export function App() {
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [summary, setSummary] = useState<TermSummaryStats | null>(null);
   const [seeding, setSeeding] = useState<boolean>(false);
+  const [commandOpen, setCommandOpen] = useState<boolean>(false);
+  const [timetableTarget, setTimetableTarget] = useState<{
+    viewMode: "class" | "teacher" | "room";
+    entityId: number;
+  } | null>(null);
 
   const loadTermContext = useCallback(
     async (termId: number, preferVersionId?: number) => {
@@ -109,6 +115,17 @@ export function App() {
   }, [loadAll]);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
       root.classList.add("dark");
@@ -165,7 +182,18 @@ export function App() {
       onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
       darkMode={darkMode}
       onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+      onOpenCommandPalette={() => setCommandOpen(true)}
     >
+      <CommandPalette
+        open={commandOpen}
+        termId={selectedTermId}
+        onClose={() => setCommandOpen(false)}
+        onNavigate={(nav) => setActiveNav(nav)}
+        onJumpToTimetable={(viewMode, entityId) => {
+          setTimetableTarget({ viewMode, entityId });
+          setActiveNav("timetable");
+        }}
+      />
       {activeNav === "dashboard" ? (
         <Dashboard
           health={health}
@@ -178,6 +206,7 @@ export function App() {
           seeding={seeding}
           onSeedDemo={() => void handleSeedDemo()}
           onGoDefinitions={() => setActiveNav("definitions")}
+          onNavigate={(nav) => setActiveNav(nav)}
         />
       ) : activeNav === "definitions" ? (
         <Definitions
@@ -192,6 +221,7 @@ export function App() {
           selectedTerm={selectedTerm}
           versions={versions}
           selectedVersion={selectedVersion}
+          initialTarget={timetableTarget}
         />
       ) : activeNav === "duty" ? (
         <DutySchedule

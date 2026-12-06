@@ -53,6 +53,11 @@ import type {
   UserRecord,
 } from "../types/ibe_kiosk";
 import type {
+  GlobalSearchResponse,
+  LiveStatusResponse,
+  SmartInsightsResponse,
+} from "../types/smart";
+import type {
   CourseGroupDetail,
   CourseSessionItem,
   CourseType,
@@ -1017,4 +1022,44 @@ export function deleteBuilding(buildingId: number): Promise<void> {
   return request<void>(`/api/buildings/${buildingId}`, {
     method: "DELETE",
   });
+}
+
+// --- Akıllı Analiz, Anlık Durum & Hızlı Arama ---
+
+export function getSmartInsights(
+  termId: number,
+  programVersionId?: number | null
+): Promise<SmartInsightsResponse> {
+  const qs = programVersionId
+    ? `term_id=${termId}&program_version_id=${programVersionId}`
+    : `term_id=${termId}`;
+  return request<SmartInsightsResponse>(`/api/smart/insights?${qs}`);
+}
+
+export function getLiveStatus(
+  termId: number,
+  programVersionId: number | null | undefined,
+  day: number,
+  period: number
+): Promise<LiveStatusResponse> {
+  const params = new URLSearchParams({
+    term_id: String(termId),
+    day: String(day),
+    period: String(period),
+  });
+  if (programVersionId) {
+    params.set("program_version_id", String(programVersionId));
+  }
+  return request<LiveStatusResponse>(`/api/smart/live-status?${params.toString()}`);
+}
+
+export function globalSearch(
+  termId: number,
+  q: string
+): Promise<GlobalSearchResponse> {
+  const params = new URLSearchParams({
+    term_id: String(termId),
+    q,
+  });
+  return request<GlobalSearchResponse>(`/api/smart/search?${params.toString()}`);
 }

@@ -1,20 +1,35 @@
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  ArrowRight,
   Building2,
+  Calculator,
+  CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Database,
   GitBranch,
   GraduationCap,
+  Info,
+  Monitor,
   RefreshCw,
   ServerCrash,
+  Shield,
   Sparkles,
+  UserCheck,
+  UserMinus,
   Users,
 } from "lucide-react";
+import type { NavKey } from "../components/Layout";
 import type { HealthResponse } from "../types/health";
 import type {
   AcademicTerm,
   ProgramVersion,
   TermSummaryStats,
 } from "../types/definitions";
+import type { LiveStatusResponse, SmartInsightsResponse } from "../types/smart";
+import { getLiveStatus, getSmartInsights } from "../services/api";
+import { WEEKDAYS_TR } from "../utils/date";
 
 interface DashboardProps {
   health: HealthResponse | null;
@@ -27,6 +42,7 @@ interface DashboardProps {
   seeding: boolean;
   onSeedDemo: () => void;
   onGoDefinitions: () => void;
+  onNavigate: (nav: NavKey) => void;
 }
 
 function formatServerDateTimeTr(isoString: string): string {
@@ -54,7 +70,46 @@ export function Dashboard({
   seeding,
   onSeedDemo,
   onGoDefinitions,
+  onNavigate,
 }: DashboardProps) {
+  const [insightsData, setInsightsData] = useState<SmartInsightsResponse | null>(null);
+  const [liveData, setLiveData] = useState<LiveStatusResponse | null>(null);
+  const [liveDay, setLiveDay] = useState<number>(() => {
+    const d = new Date().getDay();
+    return d >= 1 && d <= 5 ? d - 1 : 0;
+  });
+  const [livePeriod, setLivePeriod] = useState<number>(1);
+  const [branchFilter, setBranchFilter] = useState<string>("");
+
+  useEffect(() => {
+    if (!selectedTerm) {
+      setInsightsData(null);
+      return;
+    }
+    void getSmartInsights(selectedTerm.id, activeVersion?.id).then(setInsightsData);
+  }, [selectedTerm, activeVersion]);
+
+  useEffect(() => {
+    if (!selectedTerm) {
+      setLiveData(null);
+      return;
+    }
+    void getLiveStatus(selectedTerm.id, activeVersion?.id, liveDay, livePeriod).then(
+      setLiveData
+    );
+  }, [selectedTerm, activeVersion, liveDay, livePeriod]);
+
+  const filteredFreeTeachers = useMemo(() => {
+    if (!liveData) return [];
+    const q = branchFilter.trim().toLocaleLowerCase("tr");
+    if (!q) return liveData.free_teachers;
+    return liveData.free_teachers.filter(
+      (t) =>
+        t.branch.toLocaleLowerCase("tr").includes(q) ||
+        t.full_name.toLocaleLowerCase("tr").includes(q)
+    );
+  }, [liveData, branchFilter]);
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -166,6 +221,205 @@ export function Dashboard({
             Tanımlamalara Git
           </button>
         </section>
+      )}
+
+      {/* Hızlı İşlemler + Akıllı Okul Denetimi + Anlık Boş Öğretmen Bulucu */}
+      {selectedTerm && (
+        <>
+          <section className="flex flex-wrap gap-2">
+            {(
+              [
+                { key: "timetable", label: "Ders Programı", icon: CalendarDays },
+                { key: "duty", label: "Nöbet Çizelgesi", icon: Shield },
+                { key: "leaves", label: "İzin / Görevlendirme", icon: UserMinus },
+                { key: "ekders", label: "Ek Ders Hesapla", icon: Calculator },
+                { key: "exams", label: "Sınav & Sorumluluk", icon: ClipboardCheck },
+                { key: "kiosk", label: "Dijital Pano", icon: Monitor },
+              ] as const
+            ).map((act) => {
+              const Icon = act.icon;
+              return (
+                <button
+                  key={act.key}
+                  type="button"
+                  onClick={() => onNavigate(act.key)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{act.label}</span>
+                </button>
+              );
+            })}
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Akıllı Okul Denetimi & Öneriler */}
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-display font-semibold">
+                    Akıllı Okul Denetimi ve Öneriler
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Bina geçişleri, MEB ders yükü sınırları ve nöbet kapsama analizi
+                  </p>
+                </div>
+                {insightsData && (
+                  <span className="px-2.5 py-1 rounded-md bg-[var(--bg-app)] border border-[var(--border-subtle)] text-[11px] font-medium tabular-nums">
+                    {insightsData.stats.active_buildings} Bina ·{" "}
+                    {insightsData.stats.total_placed_slots} Ders Saati
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {!insightsData ? (
+                  <div className="text-xs text-[var(--text-secondary)] py-4">
+                    Analiz yükleniyor...
+                  </div>
+                ) : (
+                  insightsData.insights.map((ins, idx) => {
+                    const tone =
+                      ins.severity === "error"
+                        ? "border-rose-500/30 bg-[var(--status-err-bg)] text-[var(--status-err)]"
+                        : ins.severity === "warning"
+                          ? "border-amber-500/30 bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                          : ins.severity === "ok"
+                            ? "border-emerald-500/30 bg-[var(--status-ok-bg)] text-[var(--status-ok)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-primary)]";
+                    const Icon =
+                      ins.severity === "ok"
+                        ? CheckCircle2
+                        : ins.severity === "info"
+                          ? Info
+                          : AlertTriangle;
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-lg border p-3 flex items-start justify-between gap-3 ${tone}`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">{ins.title}</div>
+                            <div className="text-[11px] opacity-90 mt-0.5">
+                              {ins.detail}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(ins.action_nav as NavKey)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--bg-surface)]/90 border border-current/20 text-[11px] font-medium shrink-0 cursor-pointer hover:opacity-85"
+                        >
+                          <span>{ins.action_label}</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* Anlık Boş Öğretmen & Nöbetçi Bulucu */}
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-display font-semibold flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-[var(--accent)]" />
+                    Anlık Boş Öğretmen &amp; Nöbetçi Bulucu
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    İzinli öğretmen yerine görevlendirme için en az yüklü boş öğretmenler
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={liveDay}
+                    onChange={(e) => setLiveDay(Number(e.target.value))}
+                    className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs font-medium"
+                  >
+                    {WEEKDAYS_TR.map((d) => (
+                      <option key={d.index} value={d.index}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={livePeriod}
+                    onChange={(e) => setLivePeriod(Number(e.target.value))}
+                    className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs font-medium tabular-nums"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((p) => (
+                      <option key={p} value={p}>
+                        {p}. Ders
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={branchFilter}
+                  onChange={(e) => setBranchFilter(e.target.value)}
+                  placeholder="Branş veya ad ile filtrele (Örn: Matematik, ELK)..."
+                  className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
+                />
+                {liveData && (
+                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">
+                    {filteredFreeTeachers.length} boş • {liveData.busy_count} sınıf derste
+                  </span>
+                )}
+              </div>
+
+              <div className="max-h-48 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)]">
+                {filteredFreeTeachers.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[var(--text-secondary)]">
+                    Seçili saatte uygun boş öğretmen bulunamadı.
+                  </div>
+                ) : (
+                  filteredFreeTeachers.slice(0, 20).map((t) => (
+                    <div
+                      key={t.id}
+                      className="px-3 py-1.5 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <span className="font-medium">{t.full_name}</span>
+                        <span className="text-[var(--text-secondary)] ml-2">
+                          {t.branch}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px] tabular-nums">
+                        Günlük: {t.daily_load}s
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {liveData && liveData.duty_teachers.length > 0 && (
+                <div className="pt-1">
+                  <div className="text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                    {WEEKDAYS_TR[liveDay].label} Nöbetçileri ({liveData.duty_teachers.length}):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {liveData.duty_teachers.map((dt, idx) => (
+                      <span
+                        key={`${dt.teacher_id}-${idx}`}
+                        className="px-2 py-0.5 rounded-md bg-[var(--bg-app)] border border-[var(--border-subtle)] text-[11px]"
+                      >
+                        <strong>{dt.teacher_name}</strong> · {dt.location_name} ({dt.building})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        </>
       )}
 
       {/* Canlı Sistem Sağlık Kartı */}

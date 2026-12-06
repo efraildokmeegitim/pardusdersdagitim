@@ -13,6 +13,7 @@ import {
   Lock,
   Monitor,
   Moon,
+  Search,
   Settings,
   Shield,
   Sun,
@@ -69,6 +70,7 @@ interface LayoutProps {
   onToggleSidebar: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  onOpenCommandPalette: () => void;
   children: ReactNode;
 }
 
@@ -94,6 +96,7 @@ export function Layout({
   onToggleSidebar,
   darkMode,
   onToggleDarkMode,
+  onOpenCommandPalette,
   children,
 }: LayoutProps) {
   const todayStr = formatTodayTr();
@@ -196,8 +199,8 @@ export function Layout({
       {/* Ana İçerik Alanı */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Üst Bar */}
-        <header className="h-16 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+        <header className="min-h-16 py-2 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <select
               aria-label="Eğitim-Öğretim Dönemi"
               value={selectedTermId ?? ""}
@@ -206,7 +209,7 @@ export function Layout({
                 if (val) onSelectTerm(val);
               }}
               disabled={terms.length === 0}
-              className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] max-w-[240px] truncate"
             >
               {terms.length === 0 ? (
                 <option value="">Dönem Tanımlı Değil</option>
@@ -227,7 +230,7 @@ export function Layout({
                   const val = Number(e.target.value);
                   if (val) onSelectVersion(val);
                 }}
-                className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] max-w-[260px]"
+                className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] max-w-[220px] truncate"
               >
                 {versions.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -251,7 +254,20 @@ export function Layout({
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--accent)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              title="Hızlı Arama (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Hızlı Ara...</span>
+              <kbd className="hidden lg:inline px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] text-[10px] font-mono">
+                Ctrl+K
+              </kbd>
+            </button>
+
             <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-md bg-[var(--bg-surface-muted)] text-xs font-medium text-[var(--text-secondary)] tabular-nums">
               {todayStr}
             </span>
