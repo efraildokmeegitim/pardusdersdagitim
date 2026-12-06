@@ -1,0 +1,277 @@
+from datetime import datetime, timezone
+from typing import Any
+from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat()
+
+
+def default_mon_thu_bells() -> list[dict[str, Any]]:
+    return [
+        {"period": 1, "start": "08:30", "end": "09:10"},
+        {"period": 2, "start": "09:20", "end": "10:00"},
+        {"period": 3, "start": "10:10", "end": "10:50"},
+        {"period": 4, "start": "11:00", "end": "11:40"},
+        {"period": 5, "start": "11:50", "end": "12:30"},
+        {"period": 6, "start": "13:15", "end": "13:55"},
+        {"period": 7, "start": "14:05", "end": "14:45"},
+        {"period": 8, "start": "14:55", "end": "15:35"},
+        {"period": 9, "start": "15:45", "end": "16:25"},
+        {"period": 10, "start": "16:35", "end": "17:15"},
+        {"period": 11, "start": "17:25", "end": "18:05"},
+        {"period": 12, "start": "18:15", "end": "18:55"},
+    ]
+
+
+def default_fri_bells() -> list[dict[str, Any]]:
+    return [
+        {"period": 1, "start": "08:30", "end": "09:10"},
+        {"period": 2, "start": "09:20", "end": "10:00"},
+        {"period": 3, "start": "10:10", "end": "10:50"},
+        {"period": 4, "start": "11:00", "end": "11:40"},
+        {"period": 5, "start": "11:50", "end": "12:30"},
+        {"period": 6, "start": "13:45", "end": "14:25"},
+        {"period": 7, "start": "14:35", "end": "15:15"},
+        {"period": 8, "start": "15:25", "end": "16:05"},
+        {"period": 9, "start": "16:15", "end": "16:55"},
+        {"period": 10, "start": "17:05", "end": "17:45"},
+        {"period": 11, "start": "17:55", "end": "18:35"},
+        {"period": 12, "start": "18:45", "end": "19:25"},
+    ]
+
+
+def default_legislation_params() -> dict[str, Any]:
+    return {
+        "salary_hours_general": 15,
+        "salary_hours_workshop": 20,
+        "salary_hours_primary": 18,
+        "max_ekders_general": 15,
+        "max_ekders_workshop": 24,
+        "chief_hours_department": 10,
+        "chief_hours_workshop": 6,
+        "max_duty_hours": 3,
+        "prep_divisor": 10,
+        "btr_fixed_hours": 18,
+        "yl_bonus_pct": 7,
+        "dr_bonus_pct": 20,
+    }
+
+
+def default_daily_hours_matrix() -> dict[str, int]:
+    return {"0": 8, "1": 8, "2": 8, "3": 8, "4": 8}
+
+
+class AcademicTerm(Base):
+    __tablename__ = "academic_terms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    start_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    end_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_readonly: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+
+
+class ProgramVersion(Base):
+    __tablename__ = "program_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    effective_from: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    effective_to: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+
+
+class SchoolSettings(Base):
+    __tablename__ = "school_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    school_name: Mapped[str] = mapped_column(String(200), default="Pardus Anadolu / MTAL Lisesi", nullable=False)
+    school_type: Mapped[str] = mapped_column(String(30), default="MTAL", nullable=False)
+    shift_mode: Mapped[str] = mapped_column(String(30), default="Normal", nullable=False)
+    institution_code: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    principal_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    vice_principal_names: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    max_daily_periods: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+    night_shift_start_period: Mapped[int] = mapped_column(Integer, default=9, nullable=False)
+    bell_schedule_mon_thu: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=default_mon_thu_bells, nullable=False
+    )
+    bell_schedule_fri: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=default_fri_bells, nullable=False
+    )
+    backup_dir: Mapped[str] = mapped_column(String(300), default="backups", nullable=False)
+    legislation_params: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=default_legislation_params, nullable=False
+    )
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    code: Mapped[str] = mapped_column(String(30), default="", nullable=False)
+    chief_teacher_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("teachers.id", ondelete="SET NULL", use_alter=True, name="fk_dept_chief_teacher"),
+        nullable=True,
+    )
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    room_type: Mapped[str] = mapped_column(String(40), default="Normal", nullable=False)
+    capacity: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    department_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    closed_slots: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class Teacher(Base):
+    __tablename__ = "teachers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    tc_no: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    branch: Mapped[str] = mapped_column(String(120), nullable=False)
+    cadre_type: Mapped[str] = mapped_column(String(50), default="Genel Bilgi", nullable=False)
+    education_level: Mapped[str] = mapped_column(String(30), default="Lisans", nullable=False)
+    salary_hours: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    max_ekders: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    chief_type: Mapped[str] = mapped_column(String(30), default="Yok", nullable=False)
+    coordinator_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    coordinator_days: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    duty_exempt: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    has_class_guidance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    has_club: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    dyk_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    exercise_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    closed_slots: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict, nullable=False)
+    start_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    end_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status_note: Mapped[str | None] = mapped_column(String(250), nullable=True)
+
+
+class ClassRoom(Base):
+    __tablename__ = "classes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    grade_level: Mapped[int] = mapped_column(Integer, default=9, nullable=False)
+    shift: Mapped[str] = mapped_column(String(30), default="Tam Gün", nullable=False)
+    department_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    homeroom_teacher_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True
+    )
+    daily_hours_matrix: Mapped[dict[str, int]] = mapped_column(
+        JSON, default=default_daily_hours_matrix, nullable=False
+    )
+    ibe_days: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    short_code: Mapped[str] = mapped_column(String(20), nullable=False)
+    weekly_hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    default_block_pattern: Mapped[str] = mapped_column(String(40), default="2", nullable=False)
+    is_workshop_group: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    required_room_type: Mapped[str] = mapped_column(String(40), default="Normal", nullable=False)
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    program_version_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("program_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    class_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False
+    )
+    subject_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False
+    )
+    weekly_hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    block_pattern: Mapped[str] = mapped_column(String(40), default="2", nullable=False)
+    group_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    teachers: Mapped[list["AssignmentTeacher"]] = relationship(
+        "AssignmentTeacher",
+        back_populates="assignment",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class AssignmentTeacher(Base):
+    __tablename__ = "assignment_teachers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    assignment_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("assignments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    room_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
+    )
+    group_label: Mapped[str] = mapped_column(String(50), default="Grup 1", nullable=False)
+
+    assignment: Mapped[Assignment] = relationship("Assignment", back_populates="teachers")
+
+
+class CalendarEvent(Base):
+    __tablename__ = "calendar_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(40), default="Resmi Tatil", nullable=False)
+    start_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    end_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    ekders_effect: Mapped[str] = mapped_column(String(30), default="kesilir", nullable=False)

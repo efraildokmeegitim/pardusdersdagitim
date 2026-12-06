@@ -1,18 +1,325 @@
 import type { HealthResponse } from "../types/health";
+import type {
+  AcademicTerm,
+  Assignment,
+  AssignmentTeacher,
+  CalendarEvent,
+  ClassRoom,
+  Department,
+  ExcelImportResult,
+  ProgramVersion,
+  Room,
+  SchoolSettings,
+  Subject,
+  Teacher,
+  TermSummaryStats,
+} from "../types/definitions";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/health`, {
-    method: "GET",
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
     headers: {
       Accept: "application/json",
+      ...(init?.body && !(init.body instanceof FormData)
+        ? { "Content-Type": "application/json" }
+        : {}),
+      ...init?.headers,
     },
   });
 
   if (!response.ok) {
-    throw new Error(`Sunucu yanıt hatası: HTTP ${response.status}`);
+    let detail = `Sunucu hatası: HTTP ${response.status}`;
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (errBody.detail) detail = errBody.detail;
+    } catch {
+      // ignore json parse failure
+    }
+    throw new Error(detail);
   }
 
-  return (await response.json()) as HealthResponse;
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/api/health");
+}
+
+// --- Terms & Program Versions ---
+export function listTerms(): Promise<AcademicTerm[]> {
+  return request<AcademicTerm[]>("/api/terms");
+}
+
+export function createTerm(payload: {
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+}): Promise<AcademicTerm> {
+  return request<AcademicTerm>("/api/terms", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function activateTerm(termId: number): Promise<AcademicTerm> {
+  return request<AcademicTerm>(`/api/terms/${termId}/activate`, {
+    method: "POST",
+  });
+}
+
+export function archiveTerm(termId: number): Promise<AcademicTerm> {
+  return request<AcademicTerm>(`/api/terms/${termId}/archive`, {
+    method: "POST",
+  });
+}
+
+export function cloneTerm(
+  termId: number,
+  payload: { name: string; start_date: string; end_date: string }
+): Promise<AcademicTerm> {
+  return request<AcademicTerm>(`/api/terms/${termId}/clone`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getTermSummary(termId: number): Promise<TermSummaryStats> {
+  return request<TermSummaryStats>(`/api/terms/${termId}/summary`);
+}
+
+export function seedDemoData(): Promise<AcademicTerm> {
+  return request<AcademicTerm>("/api/terms/seed-demo", { method: "POST" });
+}
+
+export function listProgramVersions(termId: number): Promise<ProgramVersion[]> {
+  return request<ProgramVersion[]>(`/api/terms/${termId}/versions`);
+}
+
+export function createProgramVersion(
+  termId: number,
+  payload: {
+    name: string;
+    effective_from?: string | null;
+    notes?: string | null;
+    source_version_id?: number | null;
+  }
+): Promise<ProgramVersion> {
+  return request<ProgramVersion>(`/api/terms/${termId}/versions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function activateProgramVersion(
+  termId: number,
+  versionId: number,
+  effectiveFrom: string
+): Promise<ProgramVersion> {
+  return request<ProgramVersion>(
+    `/api/terms/${termId}/versions/${versionId}/activate`,
+    {
+      method: "POST",
+      body: JSON.stringify({ effective_from: effectiveFrom }),
+    }
+  );
+}
+
+// --- School Settings ---
+export function getSchoolSettings(termId: number): Promise<SchoolSettings> {
+  return request<SchoolSettings>(`/api/settings?term_id=${termId}`);
+}
+
+export function updateSchoolSettings(
+  termId: number,
+  payload: Omit<SchoolSettings, "id" | "term_id">
+): Promise<SchoolSettings> {
+  return request<SchoolSettings>(`/api/settings?term_id=${termId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+// --- Departments ---
+export function listDepartments(termId: number): Promise<Department[]> {
+  return request<Department[]>(`/api/departments?term_id=${termId}`);
+}
+
+export function createDepartment(
+  payload: Omit<Department, "id">
+): Promise<Department> {
+  return request<Department>("/api/departments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDepartment(id: number): Promise<void> {
+  return request<void>(`/api/departments/${id}`, { method: "DELETE" });
+}
+
+// --- Rooms ---
+export function listRooms(termId: number): Promise<Room[]> {
+  return request<Room[]>(`/api/rooms?term_id=${termId}`);
+}
+
+export function createRoom(payload: Omit<Room, "id">): Promise<Room> {
+  return request<Room>("/api/rooms", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRoom(id: number): Promise<void> {
+  return request<void>(`/api/rooms/${id}`, { method: "DELETE" });
+}
+
+// --- Teachers ---
+export function listTeachers(termId: number): Promise<Teacher[]> {
+  return request<Teacher[]>(`/api/teachers?term_id=${termId}`);
+}
+
+export function createTeacher(payload: Omit<Teacher, "id">): Promise<Teacher> {
+  return request<Teacher>("/api/teachers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTeacher(
+  id: number,
+  payload: Omit<Teacher, "id" | "term_id">
+): Promise<Teacher> {
+  return request<Teacher>(`/api/teachers/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTeacher(id: number): Promise<void> {
+  return request<void>(`/api/teachers/${id}`, { method: "DELETE" });
+}
+
+export function deactivateTeacher(
+  id: number,
+  payload: {
+    end_date: string;
+    status_note: string;
+    replacement_teacher_id: number | null;
+    program_version_id: number | null;
+  }
+): Promise<{ teacher: Teacher; transferred_assignments: number }> {
+  return request<{ teacher: Teacher; transferred_assignments: number }>(
+    `/api/teachers/${id}/deactivate`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// --- Classes ---
+export function listClasses(termId: number): Promise<ClassRoom[]> {
+  return request<ClassRoom[]>(`/api/classes?term_id=${termId}`);
+}
+
+export function createClass(payload: Omit<ClassRoom, "id">): Promise<ClassRoom> {
+  return request<ClassRoom>("/api/classes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteClass(id: number): Promise<void> {
+  return request<void>(`/api/classes/${id}`, { method: "DELETE" });
+}
+
+// --- Subjects ---
+export function listSubjects(termId: number): Promise<Subject[]> {
+  return request<Subject[]>(`/api/subjects?term_id=${termId}`);
+}
+
+export function createSubject(payload: Omit<Subject, "id">): Promise<Subject> {
+  return request<Subject>("/api/subjects", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteSubject(id: number): Promise<void> {
+  return request<void>(`/api/subjects/${id}`, { method: "DELETE" });
+}
+
+// --- Assignments ---
+export function listAssignments(
+  termId: number,
+  programVersionId: number
+): Promise<Assignment[]> {
+  return request<Assignment[]>(
+    `/api/assignments?term_id=${termId}&program_version_id=${programVersionId}`
+  );
+}
+
+export function createAssignment(payload: {
+  term_id: number;
+  program_version_id: number;
+  class_id: number;
+  subject_id: number;
+  weekly_hours: number;
+  block_pattern: string;
+  group_count: number;
+  teachers: AssignmentTeacher[];
+}): Promise<Assignment> {
+  return request<Assignment>("/api/assignments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAssignment(id: number): Promise<void> {
+  return request<void>(`/api/assignments/${id}`, { method: "DELETE" });
+}
+
+// --- Calendar Events ---
+export function listCalendarEvents(termId: number): Promise<CalendarEvent[]> {
+  return request<CalendarEvent[]>(`/api/calendar-events?term_id=${termId}`);
+}
+
+export function createCalendarEvent(
+  payload: Omit<CalendarEvent, "id">
+): Promise<CalendarEvent> {
+  return request<CalendarEvent>("/api/calendar-events", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCalendarEvent(id: number): Promise<void> {
+  return request<void>(`/api/calendar-events/${id}`, { method: "DELETE" });
+}
+
+// --- Excel Import ---
+export function getImportTemplateUrl(entity: "teachers" | "classes"): string {
+  return `${API_BASE_URL}/api/import/template/${entity}`;
+}
+
+export function importExcel(
+  entity: "teachers" | "classes",
+  termId: number,
+  file: File
+): Promise<ExcelImportResult> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<ExcelImportResult>(
+    `/api/import/${entity}?term_id=${termId}`,
+    {
+      method: "POST",
+      body: form,
+    }
+  );
 }

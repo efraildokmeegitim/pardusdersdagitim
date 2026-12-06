@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   Home,
+  Lock,
   Monitor,
   Moon,
   Settings,
@@ -16,6 +17,7 @@ import {
   Sun,
   UserMinus,
 } from "lucide-react";
+import type { AcademicTerm, ProgramVersion } from "../types/definitions";
 
 export type NavKey =
   | "dashboard"
@@ -53,8 +55,12 @@ export type ConnectionState = "checking" | "connected" | "error";
 interface LayoutProps {
   activeNav: NavKey;
   onSelectNav: (key: NavKey) => void;
-  activeTerm: string;
-  onChangeTerm: (term: string) => void;
+  terms: AcademicTerm[];
+  selectedTermId: number | null;
+  onSelectTerm: (termId: number) => void;
+  versions: ProgramVersion[];
+  selectedVersionId: number | null;
+  onSelectVersion: (versionId: number) => void;
   connectionState: ConnectionState;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
@@ -74,8 +80,12 @@ function formatTodayTr(): string {
 export function Layout({
   activeNav,
   onSelectNav,
-  activeTerm,
-  onChangeTerm,
+  terms,
+  selectedTermId,
+  onSelectTerm,
+  versions,
+  selectedVersionId,
+  onSelectVersion,
   connectionState,
   sidebarCollapsed,
   onToggleSidebar,
@@ -84,6 +94,7 @@ export function Layout({
   children,
 }: LayoutProps) {
   const todayStr = formatTodayTr();
+  const selectedTerm = terms.find((t) => t.id === selectedTermId) ?? null;
 
   const statusBadge = {
     checking: {
@@ -183,25 +194,61 @@ export function Layout({
       <div className="flex-1 flex flex-col min-w-0">
         {/* Üst Bar */}
         <header className="h-16 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <label
-              htmlFor="term-selector"
-              className="text-xs font-medium text-[var(--text-secondary)] hidden sm:inline"
-            >
-              Eğitim-Öğretim Dönemi:
-            </label>
+          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
             <select
-              id="term-selector"
-              value={activeTerm}
-              onChange={(e) => onChangeTerm(e.target.value)}
+              aria-label="Eğitim-Öğretim Dönemi"
+              value={selectedTermId ?? ""}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (val) onSelectTerm(val);
+              }}
+              disabled={terms.length === 0}
               className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-sm font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             >
-              <option value="2026-2027 1. Dönem">2026-2027 1. Dönem</option>
-              <option value="2026-2027 2. Dönem">2026-2027 2. Dönem</option>
+              {terms.length === 0 ? (
+                <option value="">Dönem Tanımlı Değil</option>
+              ) : (
+                terms.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} {t.is_active ? "(Aktif)" : t.is_readonly ? "(Arşiv)" : ""}
+                  </option>
+                ))
+              )}
             </select>
+
+            {versions.length > 0 && (
+              <select
+                aria-label="Program Sürümü"
+                value={selectedVersionId ?? ""}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (val) onSelectVersion(val);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] max-w-[260px]"
+              >
+                {versions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} (
+                    {v.status === "active"
+                      ? "Yürürlükte"
+                      : v.status === "draft"
+                        ? "Taslak"
+                        : "Geçmiş"}
+                    )
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {selectedTerm?.is_readonly && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--status-warn-bg)] text-[var(--status-warn)] text-xs font-medium">
+                <Lock className="w-3.5 h-3.5" />
+                Salt-Okunur Arşiv
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-md bg-[var(--bg-surface-muted)] text-xs font-medium text-[var(--text-secondary)] tabular-nums">
               {todayStr}
             </span>

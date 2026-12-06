@@ -7,12 +7,23 @@ import {
   type NavKey,
 } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
-import { fetchHealth } from "./services/api";
+import { Definitions } from "./pages/Definitions";
+import {
+  fetchHealth,
+  getTermSummary,
+  listProgramVersions,
+  listTerms,
+  seedDemoData,
+} from "./services/api";
 import type { HealthResponse } from "./types/health";
+import type {
+  AcademicTerm,
+  ProgramVersion,
+  TermSummaryStats,
+} from "./types/definitions";
 
 export function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("dashboard");
-  const [activeTerm, setActiveTerm] = useState<string>("2026-2027 1. Dönem");
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [darkMode, setDarkMode] = useState<boolean>(false);
 
@@ -20,27 +31,73 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHealth = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchHealth();
-      setHealth(data);
-      if (data.active_term) {
-        setActiveTerm(data.active_term);
+  const [terms, setTerms] = useState<AcademicTerm[]>([]);
+  const [selectedTermId, setSelectedTermId] = useState<number | null>(null);
+  const [versions, setVersions] = useState<ProgramVersion[]>([]);
+  const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
+  const [summary, setSummary] = useState<TermSummaryStats | null>(null);
+  const [seeding, setSeeding] = useState<boolean>(false);
+
+  const loadTermContext = useCallback(
+    async (termId: number, preferVersionId?: number) => {
+      const [verList, sumData] = await Promise.all([
+        listProgramVersions(termId),
+        getTermSummary(termId),
+      ]);
+      setVersions(verList);
+      setSummary(sumData);
+      if (verList.length > 0) {
+        const chosen =
+          (preferVersionId && verList.find((v) => v.id === preferVersionId)) ||
+          verList.find((v) => v.status === "active") ||
+          verList[verList.length - 1];
+        setSelectedVersionId(chosen.id);
+      } else {
+        setSelectedVersionId(null);
       }
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Bilinmeyen bağlantı hatası";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
+
+  const loadAll = useCallback(
+    async (preferTermId?: number, preferVersionId?: number) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [healthData, termList] = await Promise.all([
+          fetchHealth(),
+          listTerms(),
+        ]);
+        setHealth(healthData);
+        setTerms(termList);
+
+        if (termList.length > 0) {
+          const chosenTerm =
+            (preferTermId && termList.find((t) => t.id === preferTermId)) ||
+            termList.find((t) => t.is_active) ||
+            termList[0];
+          setSelectedTermId(chosenTerm.id);
+          await loadTermContext(chosenTerm.id, preferVersionId);
+        } else {
+          setSelectedTermId(null);
+          setVersions([]);
+          setSelectedVersionId(null);
+          setSummary(null);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Bilinmeyen bağlantı hatası";
+        setError(message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadTermContext]
+  );
 
   useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
+    void loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -51,20 +108,42 @@ export function App() {
     }
   }, [darkMode]);
 
+  const handleSelectTerm = async (termId: number) => {
+    setSelectedTermId(termId);
+    await loadTermContext(termId);
+  };
+
+  const handleSeedDemo = async () => {
+    setSeeding(true);
+    try {
+      const term = await seedDemoData();
+      await loadAll(term.id);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   const connectionState: ConnectionState = loading
     ? "checking"
     : error || health?.status !== "ok"
       ? "error"
       : "connected";
 
+  const selectedTerm = terms.find((t) => t.id === selectedTermId) ?? null;
+  const selectedVersion =
+    versions.find((v) => v.id === selectedVersionId) ?? null;
   const activeNavMeta = NAV_ITEMS.find((item) => item.key === activeNav);
 
   return (
     <Layout
       activeNav={activeNav}
       onSelectNav={setActiveNav}
-      activeTerm={activeTerm}
-      onChangeTerm={setActiveTerm}
+      terms={terms}
+      selectedTermId={selectedTermId}
+      onSelectTerm={(id) => void handleSelectTerm(id)}
+      versions={versions}
+      selectedVersionId={selectedVersionId}
+      onSelectVersion={setSelectedVersionId}
       connectionState={connectionState}
       sidebarCollapsed={sidebarCollapsed}
       onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
@@ -76,7 +155,21 @@ export function App() {
           health={health}
           loading={loading}
           error={error}
-          onRetry={() => void loadHealth()}
+          onRetry={() => void loadAll(selectedTermId ?? undefined, selectedVersionId ?? undefined)}
+          selectedTerm={selectedTerm}
+          activeVersion={selectedVersion}
+          summary={summary}
+          seeding={seeding}
+          onSeedDemo={() => void handleSeedDemo()}
+          onGoDefinitions={() => setActiveNav("definitions")}
+        />
+      ) : activeNav === "definitions" ? (
+        <Definitions
+          terms={terms}
+          selectedTerm={selectedTerm}
+          versions={versions}
+          selectedVersion={selectedVersion}
+          onRefreshAll={loadAll}
         />
       ) : (
         <div className="max-w-3xl mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
@@ -88,7 +181,7 @@ export function App() {
           </h1>
           <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
             Bu modül, geliştirme yol haritasındaki ilgili fazda devreye
-            alınacaktır. Şu anda Faz 0 iskelet mimarisi aktiftir.
+            alınacaktır. Şu anda Faz 1 (Temel Tanımlamalar) aktiftir.
           </p>
         </div>
       )}

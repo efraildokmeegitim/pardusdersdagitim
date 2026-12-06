@@ -48,6 +48,13 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def init_db() -> None:
+    """Tüm veritabanı tablolarını oluşturur."""
+    import app.models  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
+
+
 def check_db_status() -> dict[str, object]:
     """Veritabanı bağlantısını ve SQLite WAL modunu canlı doğrular."""
     try:

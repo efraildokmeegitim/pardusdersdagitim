@@ -1,19 +1,32 @@
 import {
+  Building2,
   CheckCircle2,
   Database,
-  HardDrive,
-  Network,
+  GitBranch,
+  GraduationCap,
   RefreshCw,
   ServerCrash,
-  Layers,
+  Sparkles,
+  Users,
 } from "lucide-react";
 import type { HealthResponse } from "../types/health";
+import type {
+  AcademicTerm,
+  ProgramVersion,
+  TermSummaryStats,
+} from "../types/definitions";
 
 interface DashboardProps {
   health: HealthResponse | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  selectedTerm: AcademicTerm | null;
+  activeVersion: ProgramVersion | null;
+  summary: TermSummaryStats | null;
+  seeding: boolean;
+  onSeedDemo: () => void;
+  onGoDefinitions: () => void;
 }
 
 function formatServerDateTimeTr(isoString: string): string {
@@ -35,6 +48,12 @@ export function Dashboard({
   loading,
   error,
   onRetry,
+  selectedTerm,
+  activeVersion,
+  summary,
+  seeding,
+  onSeedDemo,
+  onGoDefinitions,
 }: DashboardProps) {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -44,19 +63,110 @@ export function Dashboard({
             Sistem Genel Durumu
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-            Pardus Okul Yönetim Sistemi (POYS) yerel sunucu ve veritabanı bağlantısı
+            Pardus Okul Yönetim Sistemi (POYS) yerel sunucu ve aktif dönem özeti
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onRetry}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          <span>Bağlantıyı Yenile</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          {!selectedTerm && (
+            <button
+              type="button"
+              onClick={onSeedDemo}
+              disabled={seeding}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-sm font-medium transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>
+                {seeding ? "Yükleniyor..." : "Örnek MTAL Verisi Yükle"}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <span>Yenile</span>
+          </button>
+        </div>
       </div>
+
+      {/* Aktif Dönem ve İstatistikler */}
+      {selectedTerm && summary ? (
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>Aktif Öğretmen</span>
+              <Users className="w-4 h-4 text-[var(--accent)]" />
+            </div>
+            <div className="mt-2 text-2xl font-display font-bold tabular-nums">
+              {summary.teachers_active}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+              Dönem içi ayrılan: {summary.teachers_inactive}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>Şube / Sınıf</span>
+              <GraduationCap className="w-4 h-4 text-[var(--accent)]" />
+            </div>
+            <div className="mt-2 text-2xl font-display font-bold tabular-nums">
+              {summary.classes}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+              Tanımlı ders: {summary.subjects}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>Derslik & Atölye</span>
+              <Building2 className="w-4 h-4 text-[var(--accent)]" />
+            </div>
+            <div className="mt-2 text-2xl font-display font-bold tabular-nums">
+              {summary.rooms}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-secondary)]">
+              MTAL Alanı: {summary.departments}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>Program Sürümü</span>
+              <GitBranch className="w-4 h-4 text-[var(--accent)]" />
+            </div>
+            <div className="mt-2 text-2xl font-display font-bold tabular-nums">
+              {summary.program_versions}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-secondary)] truncate">
+              {activeVersion ? activeVersion.name : "Seçili sürüm yok"}
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-display font-semibold">
+              Henüz Eğitim-Öğretim Dönemi Tanımlanmamış
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
+              Hızlıca test etmek için gerçekçi MTAL örnek verisini yükleyebilir
+              veya Tanımlamalar sayfasından yeni dönem oluşturabilirsiniz.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoDefinitions}
+            className="px-4 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-sm font-medium cursor-pointer shrink-0"
+          >
+            Tanımlamalara Git
+          </button>
+        </section>
+      )}
 
       {/* Canlı Sistem Sağlık Kartı */}
       <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xs">
@@ -150,42 +260,6 @@ export function Dashboard({
             </div>
           </div>
         ) : null}
-      </section>
-
-      {/* Mimari Hazırlık Kartları */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center gap-2.5 text-[var(--accent)] font-display font-semibold text-sm">
-            <HardDrive className="w-4 h-4" />
-            <span>%100 Çevrimdışı Altyapı</span>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
-            Tüm yazı tipleri, simgeler ve veritabanı dosyaları okul sunucusunda
-            yerel olarak barındırılır. İnternet bağlantısı olmadan çalışır.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center gap-2.5 text-[var(--accent)] font-display font-semibold text-sm">
-            <Network className="w-4 h-4" />
-            <span>Çoklu İdareci Erişimi (WAL)</span>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
-            SQLite WAL modu sayesinde birden fazla müdür yardımcısı aynı okul
-            ağından eşzamanlı olarak veri görüntüleyip düzenleyebilir.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center gap-2.5 text-[var(--accent)] font-display font-semibold text-sm">
-            <Layers className="w-4 h-4" />
-            <span>Sonraki Adım: Faz 1</span>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
-            Bir sonraki fazda Dönem Arşivi, Okul/Zil Saatleri, Alan/Atölye,
-            Öğretmen ve Sınıf tanımlamaları ile örnek MTAL verisi eklenecektir.
-          </p>
-        </div>
       </section>
     </div>
   );
