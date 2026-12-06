@@ -54,7 +54,7 @@ Section: education
 Priority: optional
 Architecture: ${ARCH}
 Depends: python3 (>= 3.11), fonts-dejavu-core
-Maintainer: PARS Geliştirme Ekibi <pars@pardus.local>
+Maintainer: Efrail DÖKME <efraildokmeegitim@gmail.com>
 Description: PARS — Pardus Akıllı Okul Yönetim Sistemi
  Anadolu ve Mesleki Teknik Anadolu Liseleri (MTAL) için çevrimdışı
  çalışan ders dağıtım, nöbet, izin-ikame ve MEB uyumlu ek ders sistemi.

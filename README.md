@@ -11,6 +11,7 @@
 ![SQLite](https://img.shields.io/badge/SQLite-WAL%20Çoklu%20Erişim-003B57?logo=sqlite&logoColor=white)
 ![Offline](https://img.shields.io/badge/Çevrimdışı-%25100%20Yerel-2E7D32)
 ![Tests](https://img.shields.io/badge/Pytest-45%20Test%20Geçti-brightgreen)
+![Geliştirici](https://img.shields.io/badge/Geliştirici-Efrail%20D%C3%96KME-0F766E)
 
 </div>
 
@@ -140,3 +141,10 @@ pardusdersdagitim/
 │       └── types/          # Backend ile senkron TypeScript tipleri
 └── packaging/              # Pardus .deb ve masaüstü başlatıcı (launcher.py)
 ```
+
+---
+
+## 👤 Geliştirici
+
+**Efrail DÖKME** tarafından Pardus ve MEB/MTAL okulları için geliştirilmiştir.
+- E-posta: `efraildokmeegitim@gmail.com`

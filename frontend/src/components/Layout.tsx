@@ -195,9 +195,14 @@ export function Layout({
 
         <div className="p-3 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
           {!sidebarCollapsed ? (
-            <div className="flex items-center justify-between">
-              <span>Çevrimdışı Sürüm</span>
-              <span className="tabular-nums font-medium">v0.1.0</span>
+            <div>
+              <div className="flex items-center justify-between">
+                <span>Çevrimdışı Sürüm</span>
+                <span className="tabular-nums font-medium">v0.1.0</span>
+              </div>
+              <div className="mt-1 text-[10px] opacity-80 truncate">
+                Geliştirici: Efrail DÖKME
+              </div>
             </div>
           ) : (
             <div className="text-center tabular-nums font-medium">v0.1</div>
