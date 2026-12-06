@@ -1,3 +1,5 @@
+import type { BellDailyEvent } from "./bell";
+
 export interface IbeBusiness {
   id: number;
   term_id: number;
@@ -39,6 +41,8 @@ export interface KioskBoardData {
   school_name: string;
   term_name: string;
   bells: { period: number; start: string; end: string }[];
+  active_bell_profile?: string | null;
+  bell_events?: BellDailyEvent[];
   duties: { location: string; teacher: string }[];
   leaves: { teacher: string; leave_type: string; scope: string }[];
   substitutions: {

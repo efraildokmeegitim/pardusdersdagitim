@@ -679,3 +679,78 @@ class ResponsibilityExam(Base):
     notes: Mapped[str] = mapped_column(String(300), default="")
 
     session: Mapped[ResponsibilitySession] = relationship("ResponsibilitySession", back_populates="exams")
+
+
+class BellProfile(Base):
+    __tablename__ = "bell_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    profile_type: Mapped[str] = mapped_column(String(30), default="normal", nullable=False)
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    student_bell_offset_min: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    slots: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+
+
+class BellSettings(Base):
+    __tablename__ = "bell_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    active_override_profile_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("bell_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    override_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    mute_until: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    skip_holidays: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    skip_weekends: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    master_volume: Mapped[int] = mapped_column(Integer, default=85, nullable=False)
+    student_sound: Mapped[str] = mapped_column(String(160), default="builtin:westminster", nullable=False)
+    teacher_sound: Mapped[str] = mapped_column(String(160), default="builtin:classic_chime", nullable=False)
+    exit_sound: Mapped[str] = mapped_column(String(160), default="builtin:soft_bell", nullable=False)
+    lunch_sound: Mapped[str] = mapped_column(String(160), default="builtin:melody_bright", nullable=False)
+    anthem_sound: Mapped[str] = mapped_column(String(160), default="builtin:anthem_fanfare", nullable=False)
+    emergency_sound: Mapped[str] = mapped_column(String(160), default="builtin:emergency_siren", nullable=False)
+    break_music_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    break_music_volume: Mapped[int] = mapped_column(Integer, default=35, nullable=False)
+    break_music_sound: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    audio_output_mode: Mapped[str] = mapped_column(String(20), default="browser", nullable=False)
+
+
+class BellAnnouncement(Base):
+    __tablename__ = "bell_announcements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    time_hhmm: Mapped[str] = mapped_column(String(5), nullable=False)
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    specific_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    sound_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    tts_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class BellLog(Base):
+    __tablename__ = "bell_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    triggered_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    sound_key: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    profile_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    source: Mapped[str] = mapped_column(String(20), default="auto", nullable=False)

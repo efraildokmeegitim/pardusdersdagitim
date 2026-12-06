@@ -70,6 +70,15 @@ import type {
   ResponsibilitySolveResponse,
   ResponsibilitySyncResponse,
 } from "../types/exams";
+import type {
+  BellAnnouncement,
+  BellLog,
+  BellOverview,
+  BellProfile,
+  BellSettings,
+  BellSlotItem,
+  BellSoundItem,
+} from "../types/bell";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -1062,4 +1071,175 @@ export function globalSearch(
     q,
   });
   return request<GlobalSearchResponse>(`/api/smart/search?${params.toString()}`);
+}
+
+// --- Okul Zil & Anons Sistemi ---
+export function getBellOverview(
+  termId: number,
+  targetDate?: string
+): Promise<BellOverview> {
+  const params = new URLSearchParams({ term_id: String(termId) });
+  if (targetDate) params.set("target_date", targetDate);
+  return request<BellOverview>(`/api/bell/overview?${params.toString()}`);
+}
+
+export function updateBellSettings(
+  termId: number,
+  payload: Partial<BellSettings> & {
+    clear_override?: boolean;
+    clear_mute?: boolean;
+  }
+): Promise<BellSettings> {
+  return request<BellSettings>(`/api/bell/settings?term_id=${termId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createBellProfile(
+  termId: number,
+  payload: {
+    name: string;
+    profile_type: string;
+    weekdays: number[];
+    is_active: boolean;
+    student_bell_offset_min: number;
+    slots: BellSlotItem[];
+  }
+): Promise<BellProfile> {
+  return request<BellProfile>(`/api/bell/profiles?term_id=${termId}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBellProfile(
+  profileId: number,
+  payload: Partial<{
+    name: string;
+    profile_type: string;
+    weekdays: number[];
+    is_active: boolean;
+    student_bell_offset_min: number;
+    slots: BellSlotItem[];
+  }>
+): Promise<BellProfile> {
+  return request<BellProfile>(`/api/bell/profiles/${profileId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBellProfile(profileId: number): Promise<void> {
+  return request<void>(`/api/bell/profiles/${profileId}`, { method: "DELETE" });
+}
+
+export function generateBellSlots(payload: {
+  start_hhmm: string;
+  period_count: number;
+  lesson_min: number;
+  break_min: number;
+  lunch_after_period: number | null;
+  lunch_min: number;
+}): Promise<{ slots: BellSlotItem[] }> {
+  return request<{ slots: BellSlotItem[] }>("/api/bell/profiles/generate-slots", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function syncBellProfileToSchool(
+  profileId: number
+): Promise<{ synced: boolean; target: string; count: number }> {
+  return request<{ synced: boolean; target: string; count: number }>(
+    `/api/bell/profiles/${profileId}/sync-school`,
+    { method: "POST" }
+  );
+}
+
+export function listBellSounds(): Promise<BellSoundItem[]> {
+  return request<BellSoundItem[]>("/api/bell/sounds");
+}
+
+export function uploadBellSound(file: File): Promise<BellSoundItem> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<BellSoundItem>("/api/bell/sounds/upload", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function deleteBellSound(filename: string): Promise<void> {
+  return request<void>(`/api/bell/sounds/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getBellSoundFileUrl(filename: string): string {
+  return `${API_BASE_URL}/api/bell/sounds/file/${encodeURIComponent(filename)}`;
+}
+
+export function createBellAnnouncement(
+  termId: number,
+  payload: {
+    title: string;
+    time_hhmm: string;
+    weekdays: number[];
+    specific_date: string | null;
+    sound_key: string | null;
+    tts_text: string;
+    is_active: boolean;
+  }
+): Promise<BellAnnouncement> {
+  return request<BellAnnouncement>(`/api/bell/announcements?term_id=${termId}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBellAnnouncement(
+  annId: number,
+  payload: Partial<{
+    title: string;
+    time_hhmm: string;
+    weekdays: number[];
+    specific_date: string | null;
+    sound_key: string | null;
+    tts_text: string;
+    is_active: boolean;
+  }>
+): Promise<BellAnnouncement> {
+  return request<BellAnnouncement>(`/api/bell/announcements/${annId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBellAnnouncement(annId: number): Promise<void> {
+  return request<void>(`/api/bell/announcements/${annId}`, { method: "DELETE" });
+}
+
+export function triggerBell(
+  termId: number,
+  payload: {
+    event_type: string;
+    label: string;
+    sound_key: string;
+    profile_name: string;
+    source: "auto" | "manual";
+  }
+): Promise<BellLog> {
+  return request<BellLog>(`/api/bell/trigger?term_id=${termId}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listBellLogs(termId: number, limit = 50): Promise<BellLog[]> {
+  return request<BellLog[]>(`/api/bell/logs?term_id=${termId}&limit=${limit}`);
+}
+
+export function clearBellLogs(termId: number): Promise<void> {
+  return request<void>(`/api/bell/logs?term_id=${termId}`, { method: "DELETE" });
 }

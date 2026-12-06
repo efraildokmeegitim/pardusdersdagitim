@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import init_db
+from app.routers.bell import router as bell_router
 from app.routers.courses import router as courses_router
 from app.routers.definitions import router as definitions_router
 from app.routers.responsibility import router as responsibility_router
@@ -61,6 +62,7 @@ app.include_router(kiosk_auth_router)
 app.include_router(courses_router)
 app.include_router(responsibility_router)
 app.include_router(smart_router)
+app.include_router(bell_router)
 
 
 def _mount_frontend(application: FastAPI, dist_dir: Path) -> None:

@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "Pardus Okul Yönetim Sistemi (POYS)"
     version: str = "0.1.0"
     database_path: Path = BASE_DIR / "data" / "poys.db"
+    bell_sounds_dir: Path = BASE_DIR / "data" / "bell_sounds"
     frontend_dist_dir: Path = BASE_DIR.parent / "frontend" / "dist"
     cors_origins: list[str] = [
         "http://localhost:5173",

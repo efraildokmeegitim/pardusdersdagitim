@@ -7,10 +7,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.engines.bell_engine import expand_daily_events, resolve_daily_profile
 from app.models.core import (
     AcademicTerm,
     Announcement,
     AuditLog,
+    BellAnnouncement,
+    BellProfile,
+    BellSettings,
+    CalendarEvent,
     DutyAssignment,
     DutyLocation,
     ProgramVersion,
@@ -228,6 +233,8 @@ def get_kiosk_board(
             "school_name": "POYS",
             "term_name": "",
             "bells": [],
+            "active_bell_profile": None,
+            "bell_events": [],
             "duties": [],
             "leaves": [],
             "substitutions": [],
@@ -244,6 +251,94 @@ def get_kiosk_board(
             if weekday == 4
             else school.bell_schedule_mon_thu
         )[: school.max_daily_periods]
+
+    active_bell_profile: str | None = None
+    bell_events: list[dict] = []
+    bell_profiles = (
+        db.execute(
+            select(BellProfile)
+            .where(BellProfile.term_id == term.id)
+            .order_by(BellProfile.id)
+        )
+        .scalars()
+        .all()
+    )
+    if bell_profiles:
+        bell_cfg = db.execute(
+            select(BellSettings).where(BellSettings.term_id == term.id)
+        ).scalar_one_or_none()
+        holiday_rows = (
+            db.execute(
+                select(CalendarEvent).where(
+                    CalendarEvent.term_id == term.id,
+                    CalendarEvent.start_date <= d_str,
+                    CalendarEvent.end_date >= d_str,
+                    CalendarEvent.ekders_effect == "kesilir",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        holiday_dates = {d_str} if holiday_rows else set()
+        cfg_dict = (
+            {
+                "active_override_profile_id": bell_cfg.active_override_profile_id,
+                "override_date": bell_cfg.override_date,
+                "skip_holidays": bell_cfg.skip_holidays,
+                "skip_weekends": bell_cfg.skip_weekends,
+                "student_sound": bell_cfg.student_sound,
+                "teacher_sound": bell_cfg.teacher_sound,
+                "exit_sound": bell_cfg.exit_sound,
+                "lunch_sound": bell_cfg.lunch_sound,
+            }
+            if bell_cfg
+            else {}
+        )
+        prof_dicts = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "weekdays": list(p.weekdays or []),
+                "is_active": p.is_active,
+                "student_bell_offset_min": p.student_bell_offset_min,
+                "slots": list(p.slots or []),
+            }
+            for p in bell_profiles
+        ]
+        resolved = resolve_daily_profile(prof_dicts, cfg_dict, d_str, holiday_dates)
+        if resolved["profile"]:
+            active_bell_profile = resolved["profile"]["name"]
+            bells = [
+                {
+                    "period": s["period"],
+                    "start": s["start"],
+                    "end": s["end"],
+                }
+                for s in (resolved["profile"].get("slots") or [])
+            ]
+            bell_anns = (
+                db.execute(
+                    select(BellAnnouncement).where(BellAnnouncement.term_id == term.id)
+                )
+                .scalars()
+                .all()
+            )
+            ann_dicts = [
+                {
+                    "title": a.title,
+                    "time_hhmm": a.time_hhmm,
+                    "weekdays": list(a.weekdays or []),
+                    "specific_date": a.specific_date,
+                    "sound_key": a.sound_key,
+                    "tts_text": a.tts_text,
+                    "is_active": a.is_active,
+                }
+                for a in bell_anns
+            ]
+            if not resolved["is_silent_day"]:
+                bell_events = expand_daily_events(
+                    resolved["profile"], cfg_dict, ann_dicts, d_str
+                )
 
     teachers = {
         t.id: t.full_name
@@ -346,6 +441,8 @@ def get_kiosk_board(
         "school_name": school.school_name if school else "POYS",
         "term_name": term.name,
         "bells": bells,
+        "active_bell_profile": active_bell_profile,
+        "bell_events": bell_events,
         "duties": duties,
         "leaves": leaves,
         "substitutions": substitutions,

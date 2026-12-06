@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  Bell,
   BookMarked,
   BookOpenCheck,
   Briefcase,
@@ -31,6 +32,7 @@ export type NavKey =
   | "courses"
   | "exams"
   | "ibe"
+  | "bell"
   | "kiosk"
   | "settings";
 
@@ -50,6 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "courses", label: "Kurs & Egzersiz", icon: BookMarked },
   { key: "exams", label: "Sınavlar", icon: ClipboardCheck },
   { key: "ibe", label: "İşletme / İBE", icon: Briefcase },
+  { key: "bell", label: "Okul Zili", icon: Bell },
   { key: "kiosk", label: "Dijital Pano", icon: Monitor },
   { key: "settings", label: "Ayarlar", icon: Settings },
 ];

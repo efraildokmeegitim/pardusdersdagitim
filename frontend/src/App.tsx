@@ -8,6 +8,7 @@ import {
   type NavKey,
 } from "./components/Layout";
 import { Courses } from "./pages/Courses";
+import { BellSystem } from "./pages/BellSystem";
 import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
 import { DutySchedule } from "./pages/DutySchedule";
@@ -241,6 +242,8 @@ export function App() {
           selectedTerm={selectedTerm}
           selectedVersion={selectedVersion}
         />
+      ) : activeNav === "bell" ? (
+        <BellSystem selectedTerm={selectedTerm} />
       ) : activeNav === "kiosk" ? (
         <KioskBoard />
       ) : activeNav === "settings" ? (
