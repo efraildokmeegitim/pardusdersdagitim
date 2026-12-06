@@ -294,3 +294,37 @@ class TimetableSlot(Base):
     period: Mapped[int] = mapped_column(Integer, nullable=False)
     is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_night_shift: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class DutyLocation(Base):
+    __tablename__ = "duty_locations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    shift: Mapped[str] = mapped_column(String(30), default="Tam Gün", nullable=False)
+    required_teachers: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class DutyAssignment(Base):
+    __tablename__ = "duty_schedule"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    program_version_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("program_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    rotation_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    day: Mapped[int] = mapped_column(Integer, nullable=False)
+    location_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("duty_locations.id", ondelete="CASCADE"), nullable=False
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

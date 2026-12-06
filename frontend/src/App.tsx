@@ -8,6 +8,7 @@ import {
 } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
+import { DutySchedule } from "./pages/DutySchedule";
 import { Timetable } from "./pages/Timetable";
 import {
   fetchHealth,
@@ -176,6 +177,11 @@ export function App() {
         <Timetable
           selectedTerm={selectedTerm}
           versions={versions}
+          selectedVersion={selectedVersion}
+        />
+      ) : activeNav === "duty" ? (
+        <DutySchedule
+          selectedTerm={selectedTerm}
           selectedVersion={selectedVersion}
         />
       ) : (

@@ -1,0 +1,163 @@
+from collections.abc import Generator
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import Base, get_db
+from app.engines.duty_solver import (
+    DutyLocationSpec,
+    DutySlot,
+    DutySolverInput,
+    DutyTeacherSpec,
+    solve_duty_schedule,
+)
+from app.main import app
+
+
+@pytest.fixture()
+def client() -> Generator[TestClient, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_duty_solver_respects_exemptions_coordinator_and_teaching_days() -> None:
+    locs = [
+        DutyLocationSpec(id=1, name="Zemin Kat", shift="Tam Gün", required_teachers=1),
+        DutyLocationSpec(id=2, name="1. Kat", shift="Tam Gün", required_teachers=1),
+    ]
+    teachers = [
+        DutyTeacherSpec(
+            id=1,
+            full_name="Muaf BTR",
+            is_active=True,
+            duty_exempt=True,
+            teaching_days={0, 1, 2, 3, 4},
+        ),
+        DutyTeacherSpec(
+            id=2,
+            full_name="Koordinatör Öğretmen",
+            is_active=True,
+            duty_exempt=False,
+            coordinator_days={2, 3},
+            teaching_days={0, 1, 4},
+        ),
+        DutyTeacherSpec(
+            id=3,
+            full_name="Genel Öğretmen 1",
+            is_active=True,
+            duty_exempt=False,
+            teaching_days={0, 1, 2, 3, 4},
+        ),
+        DutyTeacherSpec(
+            id=4,
+            full_name="Genel Öğretmen 2",
+            is_active=True,
+            duty_exempt=False,
+            teaching_days={0, 1, 2, 3, 4},
+        ),
+        DutyTeacherSpec(
+            id=5,
+            full_name="Pasif Öğretmen",
+            is_active=False,
+            duty_exempt=False,
+            teaching_days={0, 1, 2, 3, 4},
+        ),
+    ]
+
+    res = solve_duty_schedule(DutySolverInput(locations=locs, teachers=teachers))
+    assert res.status in ("optimal", "feasible")
+    assert len(res.assignments) == 10
+
+    for a in res.assignments:
+        assert a.teacher_id != 1  # duty_exempt
+        assert a.teacher_id != 5  # inactive
+        if a.teacher_id == 2:
+            assert a.day not in {2, 3}  # coordinator_days
+
+
+def test_duty_rotation_avoids_same_location() -> None:
+    locs = [
+        DutyLocationSpec(id=1, name="Zemin", shift="Tam Gün"),
+        DutyLocationSpec(id=2, name="Bahçe", shift="Tam Gün"),
+    ]
+    teachers = [
+        DutyTeacherSpec(id=i, full_name=f"Öğretmen {i}", is_active=True, duty_exempt=False)
+        for i in range(1, 11)
+    ]
+    r1 = solve_duty_schedule(DutySolverInput(locations=locs, teachers=teachers))
+    assert len(r1.assignments) == 10
+
+    r2 = solve_duty_schedule(
+        DutySolverInput(
+            locations=locs,
+            teachers=teachers,
+            previous_rotation_slots=r1.assignments,
+        )
+    )
+    assert len(r2.assignments) == 10
+
+    prev_loc_by_t = {a.teacher_id: a.location_id for a in r1.assignments}
+    changed = sum(
+        1 for a in r2.assignments if prev_loc_by_t.get(a.teacher_id) != a.location_id
+    )
+    assert changed > 0
+
+
+def test_duty_api_solve_and_rotate(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    versions = client.get(f"/api/terms/{term['id']}/versions").json()
+    v2 = next(v for v in versions if v["status"] == "active")
+
+    # Önce ders programını çöz
+    solve_tt = client.post(
+        "/api/timetable/solve",
+        json={"term_id": term["id"], "program_version_id": v2["id"]},
+    )
+    assert solve_tt.status_code == 200
+
+    # Nöbet dağıt
+    duty_res = client.post(
+        "/api/duty/solve",
+        json={
+            "term_id": term["id"],
+            "program_version_id": v2["id"],
+            "rotation_index": 0,
+        },
+    )
+    assert duty_res.status_code == 200
+    body = duty_res.json()
+    assert body["status"] in ("optimal", "feasible")
+    assert len(body["assignments"]) > 0
+
+    # Rotasyon 1 üret
+    rot_res = client.post(
+        "/api/duty/rotate",
+        json={
+            "term_id": term["id"],
+            "program_version_id": v2["id"],
+            "source_rotation_index": 0,
+            "target_rotation_index": 1,
+        },
+    )
+    assert rot_res.status_code == 200
+    assert len(rot_res.json()["assignments"]) > 0

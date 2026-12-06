@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_db
 from app.routers.definitions import router as definitions_router
+from app.routers.duty import router as duty_router
 from app.routers.health import router as health_router
 from app.routers.imports import router as imports_router
 from app.routers.terms import router as terms_router
@@ -38,3 +39,4 @@ app.include_router(terms_router)
 app.include_router(definitions_router)
 app.include_router(imports_router)
 app.include_router(timetable_router)
+app.include_router(duty_router)

@@ -9,6 +9,7 @@ from app.models.core import (
     CalendarEvent,
     ClassRoom,
     Department,
+    DutyLocation,
     ProgramVersion,
     Room,
     SchoolSettings,
@@ -441,6 +442,15 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
                 end_date="2026-11-13",
                 ekders_effect="kesilir",
             ),
+        ]
+    )
+
+    # Nöbet Yerleri
+    db.add_all(
+        [
+            DutyLocation(term_id=term.id, name="Zemin Kat ve Giriş", shift="Tam Gün", required_teachers=1),
+            DutyLocation(term_id=term.id, name="1. Kat Derslikler", shift="Tam Gün", required_teachers=1),
+            DutyLocation(term_id=term.id, name="Atölyeler ve Bahçe", shift="Tam Gün", required_teachers=1),
         ]
     )
 

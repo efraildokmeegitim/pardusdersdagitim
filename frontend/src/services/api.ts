@@ -21,6 +21,11 @@ import type {
   TimetableSlotDetail,
   VersionCompareResponse,
 } from "../types/timetable";
+import type {
+  DutyAssignmentDetail,
+  DutyLocation,
+  DutySolveResponse,
+} from "../types/duty";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -403,5 +408,67 @@ export function compareTimetableVersions(
 ): Promise<VersionCompareResponse> {
   return request<VersionCompareResponse>(
     `/api/timetable/compare?term_id=${termId}&version_a_id=${versionAId}&version_b_id=${versionBId}`
+  );
+}
+
+// --- Duty Schedule ---
+export function listDutyLocations(termId: number): Promise<DutyLocation[]> {
+  return request<DutyLocation[]>(`/api/duty/locations?term_id=${termId}`);
+}
+
+export function createDutyLocation(
+  payload: Omit<DutyLocation, "id">
+): Promise<DutyLocation> {
+  return request<DutyLocation>("/api/duty/locations", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDutyLocation(locationId: number): Promise<void> {
+  return request<void>(`/api/duty/locations/${locationId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getDutySchedule(
+  termId: number,
+  programVersionId: number,
+  rotationIndex: number
+): Promise<DutyAssignmentDetail[]> {
+  return request<DutyAssignmentDetail[]>(
+    `/api/duty/schedule?term_id=${termId}&program_version_id=${programVersionId}&rotation_index=${rotationIndex}`
+  );
+}
+
+export function solveDutySchedule(payload: {
+  term_id: number;
+  program_version_id: number;
+  rotation_index: number;
+}): Promise<DutySolveResponse> {
+  return request<DutySolveResponse>("/api/duty/solve", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function rotateDutySchedule(payload: {
+  term_id: number;
+  program_version_id: number;
+  source_rotation_index: number;
+  target_rotation_index: number;
+}): Promise<DutySolveResponse> {
+  return request<DutySolveResponse>("/api/duty/rotate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleDutyLock(
+  assignmentId: number
+): Promise<DutyAssignmentDetail> {
+  return request<DutyAssignmentDetail>(
+    `/api/duty/schedule/${assignmentId}/toggle-lock`,
+    { method: "POST" }
   );
 }
