@@ -47,6 +47,11 @@ import type {
   KioskBoardData,
   UserRecord,
 } from "../types/ibe_kiosk";
+import type {
+  CourseGroupDetail,
+  CourseSessionItem,
+  CourseType,
+} from "../types/courses";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -817,4 +822,52 @@ export function createUser(payload: {
 
 export function listAuditLogs(limit = 100): Promise<AuditLogRecord[]> {
   return request<AuditLogRecord[]>(`/api/audit-logs?limit=${limit}`);
+}
+
+// --- DYK & Açık Lise / MAÖL ---
+export function listCourses(
+  termId: number,
+  courseType = "ALL"
+): Promise<CourseGroupDetail[]> {
+  return request<CourseGroupDetail[]>(
+    `/api/courses?term_id=${termId}&course_type=${encodeURIComponent(courseType)}`
+  );
+}
+
+export function createCourse(payload: {
+  term_id: number;
+  course_type: CourseType;
+  name: string;
+  subject_name: string;
+  grade_level: number;
+  teacher_id: number;
+  room_id: number | null;
+  student_count: number;
+  start_date: string | null;
+  end_date: string | null;
+}): Promise<CourseGroupDetail> {
+  return request<CourseGroupDetail>("/api/courses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCourse(courseId: number): Promise<void> {
+  return request<void>(`/api/courses/${courseId}`, { method: "DELETE" });
+}
+
+export function addCourseSession(
+  courseId: number,
+  payload: { day: number; start_time: string; end_time: string; hours: number }
+): Promise<CourseSessionItem> {
+  return request<CourseSessionItem>(`/api/courses/${courseId}/sessions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCourseSession(sessionId: number): Promise<void> {
+  return request<void>(`/api/courses/sessions/${sessionId}`, {
+    method: "DELETE",
+  });
 }

@@ -317,6 +317,61 @@ def build_duty_schedule_pdf(
     return buf.getvalue()
 
 
+ALL_DAYS_FULL = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def build_courses_schedule_pdf(
+    school_name: str,
+    term_name: str,
+    courses: list[dict],
+    title_label: str = "DYK VE AÇIK LİSE (MAÖL) KURS PROGRAMI",
+) -> bytes:
+    """DYK ve Açık Lise / MAÖL haftalık kurs programı ve yoklama imza PDF."""
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+    )
+    title_st, sub_st, cell_st = _styles()
+    story = [
+        Paragraph(f"{school_name} — {title_label}", title_st),
+        Paragraph(f"Dönem: {term_name}", sub_st),
+        Spacer(1, 4 * mm),
+    ]
+
+    rows: list[list] = [
+        ["Tür", "Kurs / Grup", "Ders", "Öğretmen", "Derslik", "Gün & Saatler", "Saat", "İmza"]
+    ]
+    for c in courses:
+        sess_txt = "<br/>".join(
+            f"{ALL_DAYS_FULL[s['day']]} {s['start_time']}-{s['end_time']} ({s['hours']}s)"
+            for s in c.get("sessions", [])
+        ) or "Oturum yok"
+        total_h = sum(s["hours"] for s in c.get("sessions", []))
+        rows.append(
+            [
+                c["course_type"],
+                f"{c['name']} ({c['grade_level']}. Sınıf)",
+                c["subject_name"],
+                c["teacher_name"],
+                c.get("room_name") or "—",
+                Paragraph(sess_txt, cell_st),
+                total_h,
+                " ",
+            ]
+        )
+
+    tbl = Table(rows, repeatRows=1)
+    tbl.setStyle(_bw_table_style(7))
+    story.append(tbl)
+    doc.build(story)
+    return buf.getvalue()
+
+
 def build_ekders_pdf(
     school_name: str,
     term_name: str,
@@ -552,6 +607,61 @@ def build_ibe_forms_pdf(
 
     tbl = Table(rows, repeatRows=1)
     tbl.setStyle(_bw_table_style(8))
+    story.append(tbl)
+    doc.build(story)
+    return buf.getvalue()
+
+
+ALL_DAYS_FULL = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def build_courses_schedule_pdf(
+    school_name: str,
+    term_name: str,
+    courses: list[dict],
+    title_label: str = "DYK VE AÇIK LİSE (MAÖL) KURS PROGRAMI",
+) -> bytes:
+    """DYK ve Açık Lise / MAÖL haftalık kurs programı ve yoklama imza PDF."""
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+    )
+    title_st, sub_st, cell_st = _styles()
+    story = [
+        Paragraph(f"{school_name} — {title_label}", title_st),
+        Paragraph(f"Dönem: {term_name}", sub_st),
+        Spacer(1, 4 * mm),
+    ]
+
+    rows: list[list] = [
+        ["Tür", "Kurs / Grup", "Ders", "Öğretmen", "Derslik", "Gün & Saatler", "Saat", "İmza"]
+    ]
+    for c in courses:
+        sess_txt = "<br/>".join(
+            f"{ALL_DAYS_FULL[s['day']]} {s['start_time']}-{s['end_time']} ({s['hours']}s)"
+            for s in c.get("sessions", [])
+        ) or "Oturum yok"
+        total_h = sum(s["hours"] for s in c.get("sessions", []))
+        rows.append(
+            [
+                c["course_type"],
+                f"{c['name']} ({c['grade_level']}. Sınıf)",
+                c["subject_name"],
+                c["teacher_name"],
+                c.get("room_name") or "—",
+                Paragraph(sess_txt, cell_st),
+                total_h,
+                " ",
+            ]
+        )
+
+    tbl = Table(rows, repeatRows=1)
+    tbl.setStyle(_bw_table_style(7))
     story.append(tbl)
     doc.build(story)
     return buf.getvalue()

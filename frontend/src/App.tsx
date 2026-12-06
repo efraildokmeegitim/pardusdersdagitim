@@ -6,6 +6,7 @@ import {
   type ConnectionState,
   type NavKey,
 } from "./components/Layout";
+import { Courses } from "./pages/Courses";
 import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
 import { DutySchedule } from "./pages/DutySchedule";
@@ -201,6 +202,8 @@ export function App() {
         <Leaves selectedTerm={selectedTerm} />
       ) : activeNav === "ekders" ? (
         <EkDers selectedTerm={selectedTerm} />
+      ) : activeNav === "courses" ? (
+        <Courses selectedTerm={selectedTerm} />
       ) : activeNav === "exams" ? (
         <Exams selectedTerm={selectedTerm} />
       ) : activeNav === "ibe" ? (

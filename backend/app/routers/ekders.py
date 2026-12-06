@@ -24,6 +24,7 @@ from app.engines.ekders_calc import (
 from app.models.core import (
     Assignment,
     CalendarEvent,
+    CourseGroup,
     DutyAssignment,
     EkDersMonthly,
     ExamCommission,
@@ -305,6 +306,35 @@ def calculate_monthly_ekders_endpoint(
         .all()
     ]
 
+    # Hafta içi ve hafta sonu DYK / Açık Lise (MAÖL) kurs oturumları
+    courses_db = (
+        db.execute(
+            select(CourseGroup).where(
+                CourseGroup.term_id == payload.term_id, CourseGroup.is_active.is_(True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    teacher_dyk_by_date: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    teacher_maol_by_date: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+
+    for day_num in range(1, num_days + 1):
+        d = date(payload.year, payload.month, day_num)
+        wd = d.weekday()
+        d_str = d.isoformat()
+        for cg in courses_db:
+            if cg.start_date and d_str < cg.start_date:
+                continue
+            if cg.end_date and d_str > cg.end_date:
+                continue
+            for sess in cg.sessions:
+                if sess.day == wd:
+                    if cg.course_type == "DYK":
+                        teacher_dyk_by_date[cg.teacher_id][d_str] += sess.hours
+                    else:
+                        teacher_maol_by_date[cg.teacher_id][d_str] += sess.hours
+
     existing_rows = {
         r.teacher_id: r
         for r in db.execute(
@@ -339,6 +369,8 @@ def calculate_monthly_ekders_endpoint(
             slots_by_date=dict(teacher_slots_by_date.get(t.id, {})),
             duty_dates=teacher_duty_dates.get(t.id, set()),
             substitutions_by_date=dict(subs_by_teacher_date.get(t.id, {})),
+            dyk_hours_by_date=dict(teacher_dyk_by_date.get(t.id, {})),
+            maol_hours_by_date=dict(teacher_maol_by_date.get(t.id, {})),
             leaves=leaves_by_teacher.get(t.id, []),
             commissions=comms_by_teacher.get(t.id, []),
         )

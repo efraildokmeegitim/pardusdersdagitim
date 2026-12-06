@@ -90,6 +90,8 @@ class TeacherEkDersInput:
     slots_by_date: dict[str, list[DailySlotEntry]] = field(default_factory=dict)
     duty_dates: set[str] = field(default_factory=set)
     substitutions_by_date: dict[str, int] = field(default_factory=dict)
+    dyk_hours_by_date: dict[str, int] = field(default_factory=dict)
+    maol_hours_by_date: dict[str, int] = field(default_factory=dict)
     leaves: list[LeaveEntry] = field(default_factory=list)
     commissions: list[CommissionEntry] = field(default_factory=list)
 
@@ -203,12 +205,10 @@ def calculate_teacher_monthly_ekders(
 
         for d in week_dates:
             wd = d.weekday()
-            if wd > 4:
-                continue
-
             d_str = d.isoformat()
             if not _date_in_range(d_str, teacher.start_date, teacher.end_date):
-                res.daily_hours[str(d.day)] = 0
+                if wd <= 4:
+                    res.daily_hours[str(d.day)] = 0
                 continue
 
             # Resmi tatil / kar tatili kontrolü
@@ -227,7 +227,20 @@ def calculate_teacher_monthly_ekders(
             )
 
             if cal_effect == "kesilir" or full_day_leave:
-                res.daily_hours[str(d.day)] = 0
+                if wd <= 4:
+                    res.daily_hours[str(d.day)] = 0
+                continue
+
+            day_dyk = teacher.dyk_hours_by_date.get(d_str, 0)
+            day_maol = teacher.maol_hours_by_date.get(d_str, 0)
+
+            # Hafta sonu (Cumartesi=5, Pazar=6): yalnızca DYK ve Açık Lise / MAÖL kursları
+            if wd > 4:
+                if cal_effect != "sadece_gorev":
+                    res.dyk += day_dyk
+                    week_night_actual += day_maol
+                    if day_dyk + day_maol > 0:
+                        res.daily_hours[str(d.day)] = day_dyk + day_maol
                 continue
 
             week_worked_weekdays += 1
@@ -236,7 +249,8 @@ def calculate_teacher_monthly_ekders(
             if is_btr_or_counselor:
                 day_btr = btr_daily_weights.get(wd, 0)
                 res.btr_rehber_sabit += day_btr
-                res.daily_hours[str(d.day)] = day_btr
+                res.dyk += day_dyk
+                res.daily_hours[str(d.day)] = day_btr + day_dyk
                 continue
 
             # Fiilen girilen ders saatleri (saatlik sevk düşülerek)
@@ -256,6 +270,8 @@ def calculate_teacher_monthly_ekders(
                         day_night += 1
                     else:
                         day_daytime += 1
+                day_night += day_maol
+                res.dyk += day_dyk
 
             week_day_actual += day_daytime
             week_night_actual += day_night
@@ -272,7 +288,7 @@ def calculate_teacher_monthly_ekders(
             day_ikame = teacher.substitutions_by_date.get(d_str, 0)
             week_ikame += day_ikame
 
-            res.daily_hours[str(d.day)] = day_daytime + day_night + day_ikame
+            res.daily_hours[str(d.day)] = day_daytime + day_night + day_ikame + day_dyk
 
         if is_btr_or_counselor:
             continue
@@ -322,9 +338,10 @@ def calculate_teacher_monthly_ekders(
         if (teacher.has_class_guidance or teacher.has_club) and week_worked_weekdays > 0:
             res.rehberlik_kulup += params.guidance_club_hours
 
-        # DYK ve Egzersiz (tam çalışılan hafta oranıyla)
+        # DYK (oturum bazlı girilmemişse statik) ve Egzersiz
         if week_worked_weekdays == 5:
-            res.dyk += teacher.dyk_hours
+            if not teacher.dyk_hours_by_date:
+                res.dyk += teacher.dyk_hours
             res.egzersiz += teacher.exercise_hours
 
     # Sorumluluk / Beceri Sınavı komisyonları

@@ -574,3 +574,51 @@ class AuditLog(Base):
     old_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     new_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=_utc_now_iso, nullable=False)
+
+
+class CourseGroup(Base):
+    __tablename__ = "course_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_type: Mapped[str] = mapped_column(String(40), default="DYK", nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    subject_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    grade_level: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    room_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
+    )
+    student_count: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    start_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    end_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    sessions: Mapped[list["CourseSession"]] = relationship(
+        "CourseSession",
+        back_populates="course_group",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class CourseSession(Base):
+    __tablename__ = "course_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_group_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("course_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    day: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_time: Mapped[str] = mapped_column(String(5), default="09:00", nullable=False)
+    end_time: Mapped[str] = mapped_column(String(5), default="10:30", nullable=False)
+    hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+
+    course_group: Mapped[CourseGroup] = relationship("CourseGroup", back_populates="sessions")
