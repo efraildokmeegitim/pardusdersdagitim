@@ -132,11 +132,11 @@ export function Layout({
       <aside
         className={`${
           sidebarCollapsed ? "w-[72px]" : "w-64"
-        } shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col transition-[width] duration-200`}
+        } sticky top-0 h-screen shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col transition-[width] duration-200 z-20`}
       >
         <div className="h-16 px-4 flex items-center justify-between border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-9 h-9 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center shrink-0 font-display font-bold text-sm tracking-tight">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white flex items-center justify-center shrink-0 font-display font-bold text-sm tracking-tight shadow-[var(--shadow-sm)]">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             {!sidebarCollapsed && (
@@ -154,7 +154,7 @@ export function Layout({
             type="button"
             onClick={onToggleSidebar}
             aria-label={sidebarCollapsed ? "Menüyü genişlet" : "Menüyü daralt"}
-            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             {sidebarCollapsed ? (
               <ChevronRight className="w-4 h-4" />
@@ -174,12 +174,18 @@ export function Layout({
                 type="button"
                 onClick={() => onSelectNav(item.key)}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
+                    ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shadow-[var(--shadow-xs)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
                 } ${sidebarCollapsed ? "justify-center px-2" : ""}`}
               >
+                {isActive && !sidebarCollapsed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[var(--accent)]"
+                  />
+                )}
                 <Icon className="w-4 h-4 shrink-0" />
                 {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
@@ -202,7 +208,7 @@ export function Layout({
       {/* Ana İçerik Alanı */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Üst Bar */}
-        <header className="min-h-16 py-2 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 min-h-16 py-2 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 backdrop-blur-md shadow-[var(--shadow-xs)] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <select
               aria-label="Eğitim-Öğretim Dönemi"

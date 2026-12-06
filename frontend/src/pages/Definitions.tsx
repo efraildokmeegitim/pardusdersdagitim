@@ -1,4 +1,12 @@
 import { useState } from "react";
+import {
+  Building2,
+  CalendarRange,
+  GraduationCap,
+  Layers,
+  School,
+  Users,
+} from "lucide-react";
 import type { AcademicTerm, ProgramVersion } from "../types/definitions";
 import { TermsTab } from "../components/definitions/TermsTab";
 import { SchoolTab } from "../components/definitions/SchoolTab";
@@ -15,13 +23,13 @@ type TabKey =
   | "classes"
   | "assignments";
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "terms", label: "Dönem & Program Sürümleri" },
-  { key: "school", label: "Okul, Zil & Tatil" },
-  { key: "departments", label: "Alanlar & Atölyeler" },
-  { key: "teachers", label: "Öğretmenler" },
-  { key: "classes", label: "Sınıflar & Dersler" },
-  { key: "assignments", label: "Ders Atamaları (Grup)" },
+const TABS: { key: TabKey; label: string; icon: typeof CalendarRange }[] = [
+  { key: "terms", label: "Dönem & Program Sürümleri", icon: CalendarRange },
+  { key: "school", label: "Okul, Zil & Tatil", icon: School },
+  { key: "departments", label: "Alanlar & Atölyeler", icon: Building2 },
+  { key: "teachers", label: "Öğretmenler", icon: Users },
+  { key: "classes", label: "Sınıflar & Dersler", icon: GraduationCap },
+  { key: "assignments", label: "Ders Atamaları (Grup)", icon: Layers },
 ];
 
 interface DefinitionsProps {
@@ -43,7 +51,7 @@ export function Definitions({
   const readonly = selectedTerm?.is_readonly ?? false;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-5">
       <div>
         <h1 className="text-2xl font-display font-bold tracking-tight">
           Temel Tanımlamalar
@@ -54,8 +62,9 @@ export function Definitions({
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-2">
+      <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-xs)]">
         {TABS.map((tab) => {
+          const Icon = tab.icon;
           const disabled = tab.key !== "terms" && !selectedTerm;
           const isActive = activeTab === tab.key;
           return (
@@ -64,13 +73,14 @@ export function Definitions({
               type="button"
               disabled={disabled}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 isActive
-                  ? "bg-[var(--accent)] text-white"
-                  : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
+                  ? "bg-[var(--accent)] text-white shadow-[var(--shadow-xs)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {tab.label}
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
