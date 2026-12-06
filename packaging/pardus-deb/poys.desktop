@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Pardus Okul Yönetim Sistemi (POYS)
+GenericName=Okul Yönetim ve Ders Dağıtım Sistemi
+Comment=MTAL ve Anadolu Liseleri için çevrimdışı ders, nöbet, izin ve ek ders yönetim sistemi
+Exec=/usr/bin/poys
+Icon=poys
+Terminal=false
+Categories=Education;Office;
+StartupNotify=true

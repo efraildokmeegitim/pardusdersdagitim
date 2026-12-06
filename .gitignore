@@ -17,6 +17,10 @@ backend/data/
 frontend/node_modules/
 frontend/dist/
 
+# Paketleme çıktıları
+packaging/pardus-deb/build/
+packaging/pardus-deb/dist/
+
 # Ortam ve gizli dosyalar
 .env
 .env.*

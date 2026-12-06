@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import init_db
@@ -46,3 +49,34 @@ app.include_router(duty_router)
 app.include_router(leaves_router)
 app.include_router(ekders_router)
 app.include_router(reports_router)
+
+
+def _mount_frontend(application: FastAPI, dist_dir: Path) -> None:
+    index_file = dist_dir / "index.html"
+    if not index_file.exists():
+        return
+
+    assets_dir = dist_dir / "assets"
+    if assets_dir.exists():
+        application.mount(
+            "/assets", StaticFiles(directory=str(assets_dir)), name="assets"
+        )
+
+    dist_resolved = dist_dir.resolve()
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="Bulunamadı")
+
+        candidate = (dist_dir / full_path).resolve()
+        if (
+            full_path
+            and candidate.is_file()
+            and str(candidate).startswith(str(dist_resolved))
+        ):
+            return FileResponse(candidate)
+        return FileResponse(index_file)
+
+
+_mount_frontend(app, settings.frontend_dist_dir)
