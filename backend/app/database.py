@@ -75,6 +75,16 @@ def init_db() -> None:
                         f"ALTER TABLE {tbl} ADD COLUMN building VARCHAR(80) NOT NULL DEFAULT 'Ana Bina'"
                     )
                 )
+        ss_cols = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(school_settings)")).fetchall()
+        ]
+        if ss_cols and "bell_schedule_by_day" not in ss_cols:
+            conn.execute(
+                text(
+                    "ALTER TABLE school_settings ADD COLUMN bell_schedule_by_day JSON NOT NULL DEFAULT '{}'"
+                )
+            )
 
 
 def check_db_status() -> dict[str, object]:

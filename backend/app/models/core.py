@@ -113,6 +113,9 @@ class SchoolSettings(Base):
     bell_schedule_fri: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=default_fri_bells, nullable=False
     )
+    bell_schedule_by_day: Mapped[dict[str, list[dict[str, Any]]]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
     backup_dir: Mapped[str] = mapped_column(String(300), default="backups", nullable=False)
     legislation_params: Mapped[dict[str, Any]] = mapped_column(
         JSON, default=default_legislation_params, nullable=False

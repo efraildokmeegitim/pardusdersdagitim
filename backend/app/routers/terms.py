@@ -240,6 +240,9 @@ def clone_term(
                 night_shift_start_period=src_settings.night_shift_start_period,
                 bell_schedule_mon_thu=list(src_settings.bell_schedule_mon_thu),
                 bell_schedule_fri=list(src_settings.bell_schedule_fri),
+                bell_schedule_by_day={
+                    k: list(v) for k, v in (src_settings.bell_schedule_by_day or {}).items()
+                },
                 backup_dir=src_settings.backup_dir,
                 legislation_params=dict(src_settings.legislation_params),
             )

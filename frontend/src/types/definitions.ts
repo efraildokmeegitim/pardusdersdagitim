@@ -49,6 +49,7 @@ export interface SchoolSettings {
   night_shift_start_period: number;
   bell_schedule_mon_thu: BellSlot[];
   bell_schedule_fri: BellSlot[];
+  bell_schedule_by_day?: Record<string, BellSlot[]>;
   backup_dir: string;
   legislation_params: Record<string, number>;
 }

@@ -247,11 +247,15 @@ def get_kiosk_board(
     ).scalar_one_or_none()
     bells = []
     if school:
-        bells = (
-            school.bell_schedule_fri
-            if weekday == 4
-            else school.bell_schedule_mon_thu
-        )[: school.max_daily_periods]
+        by_day = school.bell_schedule_by_day or {}
+        day_bells = by_day.get(str(weekday))
+        if not day_bells:
+            day_bells = (
+                school.bell_schedule_fri
+                if weekday == 4
+                else school.bell_schedule_mon_thu
+            )
+        bells = day_bells[: school.max_daily_periods]
 
     active_bell_profile: str | None = None
     bell_events: list[dict] = []

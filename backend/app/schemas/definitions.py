@@ -82,6 +82,7 @@ class SchoolSettingsUpdate(BaseModel):
     night_shift_start_period: int = Field(default=9, ge=6, le=14)
     bell_schedule_mon_thu: list[BellSlot] = Field(default_factory=list)
     bell_schedule_fri: list[BellSlot] = Field(default_factory=list)
+    bell_schedule_by_day: dict[str, list[BellSlot]] = Field(default_factory=dict)
     backup_dir: str = "backups"
     legislation_params: dict[str, Any] = Field(default_factory=dict)
 
@@ -99,6 +100,7 @@ class SchoolSettingsRead(OrmBase):
     night_shift_start_period: int
     bell_schedule_mon_thu: list[dict[str, Any]]
     bell_schedule_fri: list[dict[str, Any]]
+    bell_schedule_by_day: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     backup_dir: str
     legislation_params: dict[str, Any]
 

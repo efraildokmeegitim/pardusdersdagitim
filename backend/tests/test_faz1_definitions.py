@@ -227,3 +227,32 @@ def test_excel_import_teachers_and_classes(client: TestClient) -> None:
     )
     assert res_c.status_code == 200
     assert res_c.json()["created"] == 1
+
+
+
+def test_per_day_bell_schedule_settings(client: TestClient) -> None:
+    term = client.post(
+        "/api/terms",
+        json={
+            "name": "2026-2027 Zil Test",
+            "start_date": "2026-09-07",
+            "end_date": "2027-01-22",
+            "is_active": True,
+        },
+    ).json()
+
+    cur = client.get(f"/api/settings?term_id={term['id']}").json()
+    cur["bell_schedule_by_day"] = {
+        "0": [{"period": 1, "start": "08:30", "end": "09:10"}],
+        "1": [{"period": 1, "start": "08:45", "end": "09:25"}],
+        "2": [{"period": 1, "start": "09:00", "end": "09:40"}],
+    }
+    put_res = client.put(f"/api/settings?term_id={term['id']}", json=cur)
+    assert put_res.status_code == 200
+    saved = put_res.json()
+    assert saved["bell_schedule_by_day"]["1"][0]["start"] == "08:45"
+    assert saved["bell_schedule_by_day"]["2"][0]["start"] == "09:00"
+
+    get_res = client.get(f"/api/settings?term_id={term['id']}").json()
+    assert get_res["bell_schedule_by_day"]["1"][0]["start"] == "08:45"
+    assert get_res["bell_schedule_by_day"]["2"][0]["start"] == "09:00"

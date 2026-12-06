@@ -98,6 +98,32 @@ function getEkdersBadge(effect: CalendarEvent["ekders_effect"]): {
   };
 }
 
+const BELL_DAYS: { key: string; label: string; short: string }[] = [
+  { key: "0", label: "Pazartesi", short: "Pzt" },
+  { key: "1", label: "Salı", short: "Sal" },
+  { key: "2", label: "Çarşamba", short: "Çar" },
+  { key: "3", label: "Perşembe", short: "Per" },
+  { key: "4", label: "Cuma", short: "Cum" },
+  { key: "5", label: "Cumartesi", short: "Cmt" },
+  { key: "6", label: "Pazar", short: "Paz" },
+];
+
+function resolveDaySchedules(s: SchoolSettings): Record<string, BellSlot[]> {
+  const byDay = s.bell_schedule_by_day ?? {};
+  const result: Record<string, BellSlot[]> = {};
+  for (const d of BELL_DAYS) {
+    const existing = byDay[d.key];
+    if (existing && existing.length > 0) {
+      result[d.key] = existing.map((slot) => ({ ...slot }));
+    } else if (d.key === "4" && s.bell_schedule_fri.length > 0) {
+      result[d.key] = s.bell_schedule_fri.map((slot) => ({ ...slot }));
+    } else {
+      result[d.key] = s.bell_schedule_mon_thu.map((slot) => ({ ...slot }));
+    }
+  }
+  return result;
+}
+
 export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -107,13 +133,13 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [message, setMessage] = useState<string | null>(null);
 
   // Otomatik zil hesaplayıcı parametreleri
+  const [selectedBellDay, setSelectedBellDay] = useState<string>("0");
   const [showBellGen, setShowBellGen] = useState(false);
   const [firstStart, setFirstStart] = useState("08:30");
   const [lessonMin, setLessonMin] = useState(40);
   const [breakMin, setBreakMin] = useState(10);
   const [lunchAfter, setLunchAfter] = useState(5);
-  const [lunchMonThuMin, setLunchMonThuMin] = useState(45);
-  const [lunchFriMin, setLunchFriMin] = useState(60);
+  const [lunchMin, setLunchMin] = useState(45);
 
   // Tatil formu
   const [showEventForm, setShowEventForm] = useState(false);
@@ -160,6 +186,7 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
     setSaving(true);
     setMessage(null);
     try {
+      const daySchedules = resolveDaySchedules(settings);
       const updated = await updateSchoolSettings(termId, {
         school_name: settings.school_name,
         school_type: settings.school_type,
@@ -169,37 +196,45 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
         vice_principal_names: settings.vice_principal_names,
         max_daily_periods: settings.max_daily_periods,
         night_shift_start_period: settings.night_shift_start_period,
-        bell_schedule_mon_thu: settings.bell_schedule_mon_thu,
-        bell_schedule_fri: settings.bell_schedule_fri,
+        bell_schedule_mon_thu: daySchedules["0"] ?? settings.bell_schedule_mon_thu,
+        bell_schedule_fri: daySchedules["4"] ?? settings.bell_schedule_fri,
+        bell_schedule_by_day: daySchedules,
         backup_dir: settings.backup_dir,
         legislation_params: settings.legislation_params,
       });
       setSettings(updated);
       setIsDirty(false);
-      setMessage("Okul ve zil saatleri ayarları kaydedildi.");
+      setMessage("Okul ve günlük zil saatleri ayarları kaydedildi.");
     } finally {
       setSaving(false);
     }
   };
 
   const updateBell = (
-    dayGroup: "bell_schedule_mon_thu" | "bell_schedule_fri",
+    dayKey: string,
     idx: number,
     field: keyof BellSlot,
     value: string
   ) => {
     if (!settings) return;
-    const list = [...settings[dayGroup]];
+    const daySchedules = resolveDaySchedules(settings);
+    const list = [...(daySchedules[dayKey] ?? [])];
     list[idx] = { ...list[idx], [field]: value };
-    patchSettings({ [dayGroup]: list });
+    daySchedules[dayKey] = list;
+    patchSettings({
+      bell_schedule_by_day: daySchedules,
+      ...(dayKey === "0" ? { bell_schedule_mon_thu: list } : {}),
+      ...(dayKey === "4" ? { bell_schedule_fri: list } : {}),
+    });
   };
 
-  const handleGenerateBells = (target: "mon_thu" | "fri") => {
+  const handleGenerateBells = (scope: "selected" | "weekdays") => {
     if (!settings) return;
+    const daySchedules = resolveDaySchedules(settings);
     const count = Math.max(
       settings.max_daily_periods,
-      settings.bell_schedule_mon_thu.length,
-      settings.bell_schedule_fri.length
+      daySchedules[selectedBellDay]?.length ?? 0,
+      settings.bell_schedule_mon_thu.length
     );
     const generated = generateBellSchedule(
       count,
@@ -207,19 +242,33 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
       lessonMin,
       breakMin,
       lunchAfter,
-      target === "mon_thu" ? lunchMonThuMin : lunchFriMin
+      lunchMin
     );
-    if (target === "mon_thu") {
-      patchSettings({ bell_schedule_mon_thu: generated });
+    if (scope === "selected") {
+      daySchedules[selectedBellDay] = generated.map((s) => ({ ...s }));
     } else {
-      patchSettings({ bell_schedule_fri: generated });
+      for (const k of ["0", "1", "2", "3", "4"]) {
+        daySchedules[k] = generated.map((s) => ({ ...s }));
+      }
     }
+    patchSettings({
+      bell_schedule_by_day: daySchedules,
+      bell_schedule_mon_thu: daySchedules["0"],
+      bell_schedule_fri: daySchedules["4"],
+    });
   };
 
-  const handleCopyMonThuToFri = () => {
+  const handleCopySelectedDayTo = (targetKeys: string[]) => {
     if (!settings) return;
+    const daySchedules = resolveDaySchedules(settings);
+    const src = daySchedules[selectedBellDay] ?? [];
+    for (const k of targetKeys) {
+      daySchedules[k] = src.map((s) => ({ ...s }));
+    }
     patchSettings({
-      bell_schedule_fri: settings.bell_schedule_mon_thu.map((s) => ({ ...s })),
+      bell_schedule_by_day: daySchedules,
+      bell_schedule_mon_thu: daySchedules["0"],
+      bell_schedule_fri: daySchedules["4"],
     });
   };
 
@@ -475,18 +524,28 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
                   <ChevronDown className="w-3.5 h-3.5" />
                 )}
               </button>
-              <button
-                type="button"
-                onClick={handleCopyMonThuToFri}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer"
-              >
-                <Copy className="w-3 h-3" />
-                Pzt-Per → Cuma&apos;ya Kopyala
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopySelectedDayTo(["0", "1", "2", "3", "4"])}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Seçili Günü Tüm Hafta İçine Kopyala
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopySelectedDayTo(["0", "1", "2", "3"])}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Pzt–Per&apos;e Kopyala
+                </button>
+              </div>
             </div>
 
             {showBellGen && (
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end pt-1 poys-fade-in">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end pt-1 poys-fade-in">
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                     İlk Ders
@@ -539,46 +598,33 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
                 </div>
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Öğle Pzt-Per (dk)
+                    Öğle Arası (dk)
                   </label>
                   <input
                     type="number"
                     min={15}
                     max={120}
-                    value={lunchMonThuMin}
-                    onChange={(e) => setLunchMonThuMin(Number(e.target.value))}
+                    value={lunchMin}
+                    onChange={(e) => setLunchMin(Number(e.target.value))}
                     className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Öğle Cuma (dk)
-                  </label>
-                  <input
-                    type="number"
-                    min={15}
-                    max={120}
-                    value={lunchFriMin}
-                    onChange={(e) => setLunchFriMin(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs tabular-nums"
-                  />
-                </div>
-                <div className="col-span-2 sm:col-span-6 flex flex-wrap gap-2 justify-end">
+                <div className="col-span-2 sm:col-span-5 flex flex-wrap gap-2 justify-end">
                   <button
                     type="button"
-                    onClick={() => handleGenerateBells("mon_thu")}
+                    onClick={() => handleGenerateBells("selected")}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:bg-[var(--accent-hover)] cursor-pointer"
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    Pzt-Per Oluştur
+                    Seçili Güne Uygula ({BELL_DAYS.find((d) => d.key === selectedBellDay)?.label})
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleGenerateBells("fri")}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:bg-[var(--accent-hover)] cursor-pointer"
+                    onClick={() => handleGenerateBells("weekdays")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer"
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    Cuma Oluştur
+                    Tüm Hafta İçine Uygula (Pzt–Cum)
                   </button>
                 </div>
               </div>
@@ -586,124 +632,95 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
           </div>
         )}
 
-        {/* Zil Saatleri: Pzt-Per ve Cuma ayrı */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Pazartesi – Perşembe Zil Saatleri
-            </h3>
-            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-xl divide-y divide-[var(--border-subtle)]">
-              {settings.bell_schedule_mon_thu
-                .slice(0, settings.max_daily_periods)
-                .map((slot, i) => (
-                  <div
-                    key={slot.period}
-                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-surface-muted)]/40"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="w-14 font-medium tabular-nums">
-                        {slot.period}. Ders
-                      </span>
-                      {slot.period >= settings.night_shift_start_period && (
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
-                          102 Gece
-                        </span>
+        {/* Zil Saatleri: Her gün için ayrı sekme */}
+        {(() => {
+          const daySchedules = resolveDaySchedules(settings);
+          const monJson = JSON.stringify(daySchedules["0"] ?? []);
+          const currentSlots = (daySchedules[selectedBellDay] ?? []).slice(
+            0,
+            settings.max_daily_periods
+          );
+          const selectedDayMeta = BELL_DAYS.find((d) => d.key === selectedBellDay);
+          return (
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {BELL_DAYS.map((d) => {
+                  const isActive = d.key === selectedBellDay;
+                  const differsFromMon =
+                    d.key !== "0" && JSON.stringify(daySchedules[d.key] ?? []) !== monJson;
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() => setSelectedBellDay(d.key)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        isActive
+                          ? "bg-[var(--accent)] text-white"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <span>{d.label}</span>
+                      {differsFromMon && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isActive ? "bg-white" : "bg-amber-500"
+                          }`}
+                          title="Pazartesi'den farklı saatler"
+                        />
                       )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="time"
-                        disabled={readonly}
-                        value={slot.start}
-                        onChange={(e) =>
-                          updateBell(
-                            "bell_schedule_mon_thu",
-                            i,
-                            "start",
-                            e.target.value
-                          )
-                        }
-                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                      />
-                      <span>–</span>
-                      <input
-                        type="time"
-                        disabled={readonly}
-                        value={slot.end}
-                        onChange={(e) =>
-                          updateBell(
-                            "bell_schedule_mon_thu",
-                            i,
-                            "end",
-                            e.target.value
-                          )
-                        }
-                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                      />
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Cuma Günü Zil Saatleri (Öğle Arası Farklı)
-            </h3>
-            <div className="max-h-64 overflow-y-auto border border-[var(--border-subtle)] rounded-xl divide-y divide-[var(--border-subtle)]">
-              {settings.bell_schedule_fri
-                .slice(0, settings.max_daily_periods)
-                .map((slot, i) => (
-                  <div
-                    key={slot.period}
-                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-surface-muted)]/40"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="w-14 font-medium tabular-nums">
-                        {slot.period}. Ders
-                      </span>
-                      {slot.period >= settings.night_shift_start_period && (
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
-                          102 Gece
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {selectedDayMeta?.label} Günü Zil Saatleri
+                </h3>
+                <div className="max-h-72 overflow-y-auto border border-[var(--border-subtle)] rounded-xl divide-y divide-[var(--border-subtle)]">
+                  {currentSlots.map((slot, i) => (
+                    <div
+                      key={slot.period}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-surface-muted)]/40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="w-14 font-medium tabular-nums">
+                          {slot.period}. Ders
                         </span>
-                      )}
+                        {slot.period >= settings.night_shift_start_period && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
+                            102 Gece
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="time"
+                          disabled={readonly}
+                          value={slot.start}
+                          onChange={(e) =>
+                            updateBell(selectedBellDay, i, "start", e.target.value)
+                          }
+                          className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                        />
+                        <span>–</span>
+                        <input
+                          type="time"
+                          disabled={readonly}
+                          value={slot.end}
+                          onChange={(e) =>
+                            updateBell(selectedBellDay, i, "end", e.target.value)
+                          }
+                          className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
+                        />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="time"
-                        disabled={readonly}
-                        value={slot.start}
-                        onChange={(e) =>
-                          updateBell(
-                            "bell_schedule_fri",
-                            i,
-                            "start",
-                            e.target.value
-                          )
-                        }
-                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                      />
-                      <span>–</span>
-                      <input
-                        type="time"
-                        disabled={readonly}
-                        value={slot.end}
-                        onChange={(e) =>
-                          updateBell(
-                            "bell_schedule_fri",
-                            i,
-                            "end",
-                            e.target.value
-                          )
-                        }
-                        className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] tabular-nums"
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })()}
       </form>
 
       {/* Resmi Tatil ve İş Takvimi */}
