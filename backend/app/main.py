@@ -10,6 +10,7 @@ from app.routers.ekders import router as ekders_router
 from app.routers.health import router as health_router
 from app.routers.imports import router as imports_router
 from app.routers.leaves import router as leaves_router
+from app.routers.reports import router as reports_router
 from app.routers.terms import router as terms_router
 from app.routers.timetable import router as timetable_router
 
@@ -44,3 +45,4 @@ app.include_router(timetable_router)
 app.include_router(duty_router)
 app.include_router(leaves_router)
 app.include_router(ekders_router)
+app.include_router(reports_router)

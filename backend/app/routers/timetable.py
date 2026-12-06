@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.config import BASE_DIR, settings
 from app.database import get_db
+from app.services.backup import create_backup
 from app.engines.timetable_solver import (
     AssignmentSpec,
     ClassSpec,
@@ -299,6 +301,15 @@ def solve_program(
     result = solve_timetable(solver_input, time_limit_seconds=payload.time_limit_seconds)
 
     if result.status in ("optimal", "feasible"):
+        try:
+            if settings.database_path.exists():
+                create_backup(
+                    settings.database_path,
+                    BASE_DIR / (settings_obj.backup_dir or "backups"),
+                    reason="auto_timetable",
+                )
+        except Exception:
+            pass
         db.execute(
             delete(TimetableSlot).where(
                 TimetableSlot.term_id == payload.term_id,

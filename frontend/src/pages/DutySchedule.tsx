@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Lock, Play, Plus, RefreshCw, Trash2, Unlock } from "lucide-react";
+import { Download, Lock, Play, Plus, RefreshCw, Trash2, Unlock } from "lucide-react";
 import type { AcademicTerm, ProgramVersion } from "../types/definitions";
 import type { DutyAssignmentDetail, DutyLocation } from "../types/duty";
 import {
   createDutyLocation,
   deleteDutyLocation,
   getDutySchedule,
+  getReportUrl,
   listDutyLocations,
   rotateDutySchedule,
   solveDutySchedule,
@@ -156,6 +157,24 @@ export function DutySchedule({
               </button>
             </>
           )}
+          <a
+            href={getReportUrl(
+              `/api/reports/duty/pdf?term_id=${selectedTerm.id}&program_version_id=${selectedVersion.id}&rotation_index=${rotationIndex}&signature=false`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-4 h-4" />
+            Nöbet PDF
+          </a>
+          <a
+            href={getReportUrl(
+              `/api/reports/duty/pdf?term_id=${selectedTerm.id}&program_version_id=${selectedVersion.id}&rotation_index=${rotationIndex}&signature=true`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-4 h-4" />
+            İmza Çizelgesi PDF
+          </a>
         </div>
       </div>
 

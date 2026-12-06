@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   GitCompare,
   Lock,
   Play,
@@ -25,6 +26,7 @@ import type {
 import {
   checkSlotMove,
   compareTimetableVersions,
+  getReportUrl,
   getSchoolSettings,
   getTimetable,
   listClasses,
@@ -332,6 +334,34 @@ export function Timetable({
               Sürüm Kıyasla
             </button>
           )}
+
+          <a
+            href={getReportUrl(
+              `/api/reports/timetable/master-pdf?term_id=${selectedTerm.id}&program_version_id=${selectedVersion.id}&page_size=A3`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-4 h-4" />
+            Çarşaf PDF
+          </a>
+          <a
+            href={getReportUrl(
+              `/api/reports/timetable/teacher-handouts-pdf?term_id=${selectedTerm.id}&program_version_id=${selectedVersion.id}&per_page=2`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-4 h-4" />
+            El Programı PDF
+          </a>
+          <a
+            href={getReportUrl(
+              `/api/reports/timetable/door-pdf?term_id=${selectedTerm.id}&program_version_id=${selectedVersion.id}&mode=${viewMode === "room" ? "room" : "class"}`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-4 h-4" />
+            Kapı PDF
+          </a>
         </div>
       </div>
 

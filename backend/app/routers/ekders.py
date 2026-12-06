@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import BASE_DIR, settings
 from app.database import get_db
+from app.services.backup import create_backup
 from app.engines.ekders_calc import (
     SUMMED_FIELDS,
     CalendarEventEntry,
@@ -154,6 +156,12 @@ def calculate_monthly_ekders_endpoint(
     settings_obj = db.execute(
         select(SchoolSettings).where(SchoolSettings.term_id == payload.term_id)
     ).scalar_one_or_none()
+    try:
+        if settings.database_path.exists():
+            b_dir = BASE_DIR / (settings_obj.backup_dir if settings_obj else "backups")
+            create_backup(settings.database_path, b_dir, reason="auto_ekders")
+    except Exception:
+        pass
     params = LegislationParams.from_dict(
         settings_obj.legislation_params if settings_obj else None
     )

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Calculator, Plus, Trash2 } from "lucide-react";
+import { Calculator, Download, Plus, Trash2 } from "lucide-react";
 import type { AcademicTerm, Teacher } from "../types/definitions";
 import type { EkDersMonthly, ExamCommission } from "../types/ekders";
 import {
@@ -7,6 +7,7 @@ import {
   createExamCommission,
   deleteExamCommission,
   getMonthlyEkDers,
+  getReportUrl,
   listExamCommissions,
   listTeachers,
   overrideEkDersCell,
@@ -198,6 +199,33 @@ export function EkDers({ selectedTerm }: EkDersProps) {
               {busy ? "Hesaplanıyor..." : "Puantajı Hesapla"}
             </button>
           )}
+          <a
+            href={getReportUrl(
+              `/api/reports/ekders/pdf?term_id=${selectedTerm.id}&year=${year}&month=${month}&paid_only=${filterMode === "ucretli"}`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            PDF
+          </a>
+          <a
+            href={getReportUrl(
+              `/api/reports/ekders/excel?term_id=${selectedTerm.id}&year=${year}&month=${month}&paid_only=${filterMode === "ucretli"}`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Excel
+          </a>
+          <a
+            href={getReportUrl(
+              `/api/reports/ekders/kbs-excel?term_id=${selectedTerm.id}&year=${year}&month=${month}`
+            )}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium hover:bg-[var(--bg-surface-muted)]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            KBS Excel
+          </a>
         </div>
       </div>
 

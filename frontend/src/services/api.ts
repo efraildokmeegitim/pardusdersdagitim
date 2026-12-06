@@ -593,3 +593,43 @@ export function overrideEkDersCell(
     body: JSON.stringify({ field, value }),
   });
 }
+
+// --- Reports & Backups ---
+export interface BackupItem {
+  filename: string;
+  path: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export function getReportUrl(pathWithQuery: string): string {
+  return `${API_BASE_URL}${pathWithQuery}`;
+}
+
+export function listBackups(targetDir?: string): Promise<BackupItem[]> {
+  const q = targetDir ? `?target_dir=${encodeURIComponent(targetDir)}` : "";
+  return request<BackupItem[]>(`/api/backups${q}`);
+}
+
+export function createBackup(
+  reason = "manual",
+  targetDir?: string
+): Promise<BackupItem> {
+  return request<BackupItem>("/api/backups", {
+    method: "POST",
+    body: JSON.stringify({ reason, target_dir: targetDir || null }),
+  });
+}
+
+export function restoreBackup(
+  filename: string,
+  targetDir?: string
+): Promise<{ restored_from: string; database_path: string }> {
+  return request<{ restored_from: string; database_path: string }>(
+    "/api/backups/restore",
+    {
+      method: "POST",
+      body: JSON.stringify({ filename, target_dir: targetDir || null }),
+    }
+  );
+}
