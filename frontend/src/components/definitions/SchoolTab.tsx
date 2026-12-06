@@ -101,6 +101,7 @@ function getEkdersBadge(effect: CalendarEvent["ekders_effect"]): {
 export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -125,14 +126,23 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
     useState<CalendarEvent["ekders_effect"]>("kesilir");
 
   const loadData = useCallback(async () => {
-    const [s, ev] = await Promise.all([
-      getSchoolSettings(termId),
-      listCalendarEvents(termId),
-    ]);
-    setSettings(s);
-    setEvents(ev);
-    setIsDirty(false);
-    if (ev.length === 0) setShowEventForm(true);
+    setLoadError(null);
+    try {
+      const [s, ev] = await Promise.all([
+        getSchoolSettings(termId),
+        listCalendarEvents(termId),
+      ]);
+      setSettings(s);
+      setEvents(ev);
+      setIsDirty(false);
+      if (ev.length === 0) setShowEventForm(true);
+    } catch (e) {
+      setLoadError(
+        e instanceof Error
+          ? e.message
+          : "Okul ayarları sunucudan yüklenemedi."
+      );
+    }
   }, [termId]);
 
   useEffect(() => {
@@ -233,6 +243,20 @@ export function SchoolTab({ termId, readonly }: SchoolTabProps) {
   };
 
   if (!settings) {
+    if (loadError) {
+      return (
+        <div className="p-6 rounded-xl border border-rose-500/30 bg-[var(--status-err-bg)] text-[var(--status-err)] space-y-3">
+          <p className="text-sm font-medium">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer"
+          >
+            Tekrar Dene
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="p-6 text-sm text-[var(--text-secondary)]">
         Okul ayarları yükleniyor...
