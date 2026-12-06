@@ -31,3 +31,6 @@ packaging/pardus-deb/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Yerel örnek okul belgeleri (kişisel veriler)
+ornekbelgeler/
