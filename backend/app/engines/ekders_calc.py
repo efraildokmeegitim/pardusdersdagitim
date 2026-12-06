@@ -22,6 +22,7 @@ class LegislationParams:
     dr_bonus_pct: int = 20
     guidance_club_hours: int = 2
     max_exercise_hours: int = 6
+    seminar_daily_hours: int = 3
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any] | None) -> "LegislationParams":
@@ -42,6 +43,7 @@ class LegislationParams:
             dr_bonus_pct=int(raw.get("dr_bonus_pct", 20)),
             guidance_club_hours=int(raw.get("guidance_club_hours", 2)),
             max_exercise_hours=int(raw.get("max_exercise_hours", 6)),
+            seminar_daily_hours=max(0, int(raw.get("seminar_daily_hours", 3))),
         )
 
 
@@ -247,6 +249,17 @@ def calculate_teacher_monthly_ekders(
                     week_exercise += day_ex
                     if day_dyk + day_maol + day_ex > 0:
                         res.daily_hours[str(d.day)] = day_dyk + day_maol + day_ex
+                continue
+
+            # Seminer Dönemi: hafta içi günde 3 saat (haftada 15 saat) 101 Gündüz ek ders
+            # Ücretli öğretmenlere ödenmez; hazırlık/nöbet/şeflik/YL artışı eklenmez
+            if cal_effect == "seminer_15":
+                if teacher.cadre_type == "Ücretli":
+                    res.daily_hours[str(d.day)] = 0
+                else:
+                    sem_h = max(0, params.seminar_daily_hours)
+                    res.gunduz_101 += sem_h
+                    res.daily_hours[str(d.day)] = sem_h
                 continue
 
             week_worked_weekdays += 1

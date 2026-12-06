@@ -164,10 +164,15 @@ export interface CalendarEvent {
   id: number;
   term_id: number;
   title: string;
-  event_type: "Resmi Tatil" | "Ara Tatil" | "Kar Tatili" | "İdari İzin";
+  event_type:
+    | "Resmi Tatil"
+    | "Ara Tatil"
+    | "Kar Tatili"
+    | "İdari İzin"
+    | "Seminer Dönemi";
   start_date: string;
   end_date: string;
-  ekders_effect: "kesilir" | "odenecek" | "sadece_gorev";
+  ekders_effect: "kesilir" | "odenecek" | "sadece_gorev" | "seminer_15";
 }
 
 export interface ExcelImportResult {

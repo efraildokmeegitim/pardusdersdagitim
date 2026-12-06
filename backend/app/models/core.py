@@ -58,6 +58,7 @@ def default_legislation_params() -> dict[str, Any]:
         "btr_fixed_hours": 18,
         "yl_bonus_pct": 7,
         "dr_bonus_pct": 20,
+        "seminar_daily_hours": 3,
     }
 
 

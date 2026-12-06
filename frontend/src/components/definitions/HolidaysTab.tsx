@@ -38,6 +38,12 @@ function getEkdersBadge(effect: CalendarEvent["ekders_effect"]): {
       cls: "bg-[var(--status-ok-bg)] text-[var(--status-ok)]",
     };
   }
+  if (effect === "seminer_15") {
+    return {
+      label: "Seminer (Günde 3s / Haftada 15s)",
+      cls: "bg-[var(--accent-soft)] text-[var(--accent)]",
+    };
+  }
   return {
     label: "Yalnızca Görev Ödenir",
     cls: "bg-[var(--status-warn-bg)] text-[var(--status-warn)]",
@@ -210,6 +216,7 @@ export function HolidaysTab({ termId, readonly }: HolidaysTabProps) {
             { key: "all", label: "Tümü" },
             { key: "Resmi Tatil", label: "Resmi Tatil" },
             { key: "Ara Tatil", label: "Ara Tatil" },
+            { key: "Seminer Dönemi", label: "Seminer Dönemi" },
             { key: "Kar Tatili", label: "Kar Tatili" },
             { key: "İdari İzin", label: "İdari İzin" },
           ].map((f) => (
@@ -252,13 +259,18 @@ export function HolidaysTab({ termId, readonly }: HolidaysTabProps) {
               </label>
               <select
                 value={evType}
-                onChange={(e) =>
-                  setEvType(e.target.value as CalendarEvent["event_type"])
-                }
+                onChange={(e) => {
+                  const nextType = e.target.value as CalendarEvent["event_type"];
+                  setEvType(nextType);
+                  if (editingId === null && nextType === "Seminer Dönemi") {
+                    setEvEffect("seminer_15");
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm"
               >
                 <option value="Resmi Tatil">Resmi Tatil</option>
                 <option value="Ara Tatil">Ara Tatil</option>
+                <option value="Seminer Dönemi">Seminer Dönemi</option>
                 <option value="Kar Tatili">Kar Tatili</option>
                 <option value="İdari İzin">İdari İzin</option>
               </select>
@@ -296,6 +308,7 @@ export function HolidaysTab({ termId, readonly }: HolidaysTabProps) {
                 className="flex-1 px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
               >
                 <option value="kesilir">Ek Ders Kesilir</option>
+                <option value="seminer_15">Seminer (3s/gün · 15s/hafta)</option>
                 <option value="odenecek">Tam Ödenir</option>
                 <option value="sadece_gorev">Yalnızca Görev Ödenir</option>
               </select>

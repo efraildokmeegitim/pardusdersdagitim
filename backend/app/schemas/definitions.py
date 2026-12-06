@@ -396,18 +396,18 @@ class AssignmentRead(OrmBase):
 class CalendarEventCreate(BaseModel):
     term_id: int
     title: str = Field(..., min_length=2, max_length=150)
-    event_type: Literal["Resmi Tatil", "Ara Tatil", "Kar Tatili", "İdari İzin"] = "Resmi Tatil"
+    event_type: Literal["Resmi Tatil", "Ara Tatil", "Kar Tatili", "İdari İzin", "Seminer Dönemi"] = "Resmi Tatil"
     start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    ekders_effect: Literal["kesilir", "odenecek", "sadece_gorev"] = "kesilir"
+    ekders_effect: Literal["kesilir", "odenecek", "sadece_gorev", "seminer_15"] = "kesilir"
 
 
 class CalendarEventUpdate(BaseModel):
     title: str = Field(..., min_length=2, max_length=150)
-    event_type: Literal["Resmi Tatil", "Ara Tatil", "Kar Tatili", "İdari İzin"] = "Resmi Tatil"
+    event_type: Literal["Resmi Tatil", "Ara Tatil", "Kar Tatili", "İdari İzin", "Seminer Dönemi"] = "Resmi Tatil"
     start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    ekders_effect: Literal["kesilir", "odenecek", "sadece_gorev"] = "kesilir"
+    ekders_effect: Literal["kesilir", "odenecek", "sadece_gorev", "seminer_15"] = "kesilir"
 
 
 class CalendarEventRead(OrmBase):

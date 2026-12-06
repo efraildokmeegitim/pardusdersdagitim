@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.engines.ekders_calc import (
+    CalendarEventEntry,
     CommissionEntry,
     DailySlotEntry,
     LeaveEntry,
@@ -266,3 +267,77 @@ def test_bulk_responsibility_and_kelebek_sync_to_ekders(client: TestClient) -> N
     ).json()
     row_t1 = next(r for r in calc if r["teacher_id"] == t1["id"])
     assert row_t1["sinav_gorevi"] >= 5
+
+
+
+def test_seminar_period_gives_15h_weekly_and_excludes_paid_and_leave() -> None:
+    # 16-20 Kasım 2026 (Pzt-Cum) Seminer Dönemi -> 5 gün x 3 saat = 15 saat
+    cal_events = [
+        CalendarEventEntry(
+            start_date="2026-11-16",
+            end_date="2026-11-20",
+            ekders_effect="seminer_15",
+        )
+    ]
+    params = LegislationParams()
+
+    regular_t = TeacherEkDersInput(
+        teacher_id=1,
+        full_name="Kadrolu Öğretmen",
+        cadre_type="Genel Bilgi",
+        education_level="Yüksek Lisans",
+        salary_hours=15,
+        max_ekders=15,
+        chief_type="Yok",
+        coordinator_hours=0,
+        coordinator_days=set(),
+        has_class_guidance=False,
+        has_club=False,
+        dyk_hours=0,
+        exercise_hours=0,
+    )
+    res_reg = calculate_teacher_monthly_ekders(regular_t, 2026, 11, params, cal_events)
+    assert res_reg.gunduz_101 == 15
+    assert res_reg.hazirlik_planlama == 0
+    assert res_reg.total_hours == 15
+
+    # Ücretli öğretmen seminer ek dersi almaz
+    paid_t = TeacherEkDersInput(
+        teacher_id=2,
+        full_name="Ücretli Öğretmen",
+        cadre_type="Ücretli",
+        education_level="Lisans",
+        salary_hours=0,
+        max_ekders=30,
+        chief_type="Yok",
+        coordinator_hours=0,
+        coordinator_days=set(),
+        has_class_guidance=False,
+        has_club=False,
+        dyk_hours=0,
+        exercise_hours=0,
+    )
+    res_paid = calculate_teacher_monthly_ekders(paid_t, 2026, 11, params, cal_events)
+    assert res_paid.total_hours == 0
+
+    # Seminer haftasında 1 gün izinli olan öğretmen 12 saat alır
+    leave_t = TeacherEkDersInput(
+        teacher_id=3,
+        full_name="İzinli Öğretmen",
+        cadre_type="Atölye/Lab",
+        education_level="Lisans",
+        salary_hours=20,
+        max_ekders=24,
+        chief_type="Yok",
+        coordinator_hours=0,
+        coordinator_days=set(),
+        has_class_guidance=False,
+        has_club=False,
+        dyk_hours=0,
+        exercise_hours=0,
+        leaves=[LeaveEntry(start_date="2026-11-18", end_date="2026-11-18")],
+    )
+    res_leave = calculate_teacher_monthly_ekders(leave_t, 2026, 11, params, cal_events)
+    assert res_leave.gunduz_101 == 12
+    assert res_leave.seflik == 0
+    assert res_leave.total_hours == 12
