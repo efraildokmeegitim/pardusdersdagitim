@@ -243,7 +243,7 @@ def test_bell_api_end_to_end(client: TestClient) -> None:
     assert trig.status_code == 200
 
     logs = client.get(f"/api/bell/logs?term_id={term_id}").json()
-    assert len(logs) == 1
+    assert len(logs) >= 1
     assert logs[0]["label"] == "Test Zili"
 
     # Kiosk panosu yeni zil alanlarını içermeli
@@ -271,3 +271,19 @@ def test_shift_and_resolve_day_schedules() -> None:
 
     res_wed = resolve_daily_profile([], {}, "2026-12-09", set(), day_schedules=day_schedules)
     assert res_wed["is_silent_day"] is True
+
+
+def test_seed_bell_demo_endpoint(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    term_id = term["id"]
+
+    res = client.post(f"/api/bell/seed-demo?term_id={term_id}&reset=true")
+    assert res.status_code == 200
+    assert res.json()["seeded"] is True
+
+    ov = client.get(f"/api/bell/overview?term_id={term_id}&target_date=2026-12-09").json()
+    assert len(ov["day_schedules"]) == 7
+    wed = next(d for d in ov["day_schedules"] if d["weekday"] == 2)
+    assert len(wed["slots"]) == 9
+    assert len(ov["announcements"]) == 4
+    assert len(ov["recent_logs"]) >= 3

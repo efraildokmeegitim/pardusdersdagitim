@@ -25,6 +25,9 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
         select(AcademicTerm).where(AcademicTerm.name == "2026-2027 1. Dönem")
     ).scalar_one_or_none()
     if existing:
+        from app.routers.bell import seed_bell_demo_for_term
+
+        seed_bell_demo_for_term(db, existing.id, reset=False)
         return existing
 
     for t in db.execute(select(AcademicTerm)).scalars().all():
@@ -471,6 +474,9 @@ def seed_mtal_demo(db: Session) -> AcademicTerm:
 
     db.commit()
     db.refresh(term)
+    from app.routers.bell import seed_bell_demo_for_term
+
+    seed_bell_demo_for_term(db, term.id, reset=False)
     return term
 
 

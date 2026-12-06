@@ -1321,3 +1321,13 @@ export function syncBellDayToSchool(
     { method: "POST" }
   );
 }
+
+export function seedBellDemo(
+  termId: number,
+  reset = true
+): Promise<{ seeded: boolean; term_id: number; days: number; announcements: number }> {
+  return request<{ seeded: boolean; term_id: number; days: number; announcements: number }>(
+    `/api/bell/seed-demo?term_id=${termId}&reset=${reset ? "true" : "false"}`,
+    { method: "POST" }
+  );
+}

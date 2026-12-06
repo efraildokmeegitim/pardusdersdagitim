@@ -44,6 +44,7 @@ import {
   deleteBellSound,
   generateBellSlots,
   getBellOverview,
+  seedBellDemo,
   shiftBellDaySchedule,
   syncBellDayToSchool,
   triggerBell,
@@ -713,6 +714,25 @@ export function BellSystem({ selectedTerm }: BellSystemProps) {
                 {overview?.live_status.current_label ?? "Hazırlanıyor..."}
               </div>
             </div>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!termId) return;
+                try {
+                  await seedBellDemo(termId, true);
+                  setMessage("Örnek zil saatleri, anonslar ve günlük kayıtları yenilendi.");
+                  await loadOverview();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "Örnek kayıtlar yenilenemedi.");
+                }
+              }}
+              disabled={loading}
+              className="px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] hover:bg-[var(--bg-surface-muted)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              title="7 günlük örnek zil programını, anonsları ve günlükleri yenile"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+              Örnek Kayıtları Yenile
+            </button>
             <button
               type="button"
               onClick={() => void loadOverview()}

@@ -850,3 +850,158 @@ def sync_day_to_school_settings(
         target_field = "bell_schedule_mon_thu"
     db.commit()
     return {"synced": True, "target": target_field, "count": len(converted)}
+
+
+def seed_bell_demo_for_term(
+    db: Session, term_id: int, reset: bool = True
+) -> dict[str, Any]:
+    """Dönem için 7 günlük farklılaştırılmış zil programı, anons ve örnek günlük kayıtları yükler."""
+    _ensure_term_bell_defaults(db, term_id)
+
+    day_specs = [
+        (0, "Pazartesi (Bayrak Törenli)", True, 2, generate_bell_slots("08:30", 8, 40, 10, 5, 45)),
+        (1, "Salı", True, 2, generate_bell_slots("08:30", 8, 40, 10, 5, 45)),
+        (2, "Çarşamba (Kulüp / Atölye)", True, 2, generate_bell_slots("08:30", 9, 40, 10, 5, 45)),
+        (3, "Perşembe", True, 2, generate_bell_slots("08:30", 8, 40, 10, 5, 45)),
+        (4, "Cuma (Uzun Öğle Arası)", True, 2, generate_bell_slots("08:30", 8, 40, 10, 5, 75)),
+        (5, "Cumartesi (DYK / Kurs)", True, 2, generate_bell_slots("09:00", 6, 40, 10, None, 0)),
+        (6, "Pazar (Tatil)", False, 2, generate_bell_slots("09:00", 4, 40, 10, None, 0)),
+    ]
+
+    existing_days = (
+        db.execute(
+            select(BellDaySchedule).where(BellDaySchedule.term_id == term_id)
+        )
+        .scalars()
+        .all()
+    )
+    if reset or not existing_days:
+        by_wd = {d.weekday: d for d in existing_days}
+        for wd, label, enabled, offset, slots in day_specs:
+            row = by_wd.get(wd)
+            if row:
+                row.label = label
+                row.is_enabled = enabled
+                row.student_bell_offset_min = offset
+                row.slots = slots
+            else:
+                db.add(
+                    BellDaySchedule(
+                        term_id=term_id,
+                        weekday=wd,
+                        label=label,
+                        is_enabled=enabled,
+                        student_bell_offset_min=offset,
+                        slots=slots,
+                    )
+                )
+
+    existing_anns = (
+        db.execute(
+            select(BellAnnouncement).where(BellAnnouncement.term_id == term_id)
+        )
+        .scalars()
+        .all()
+    )
+    if reset or not existing_anns:
+        if reset:
+            db.execute(
+                delete(BellAnnouncement).where(BellAnnouncement.term_id == term_id)
+            )
+        sample_anns = [
+            BellAnnouncement(
+                term_id=term_id,
+                title="Pazartesi Bayrak Töreni & İstiklal Marşı",
+                time_hhmm="08:15",
+                weekdays=[0],
+                specific_date=None,
+                sound_key="builtin:anthem_fanfare",
+                tts_text="Günaydın. Tüm öğrencilerimizin bayrak töreni için bahçede toplanmaları rica olunur.",
+                is_active=True,
+            ),
+            BellAnnouncement(
+                term_id=term_id,
+                title="Öğle Arası Duyurusu",
+                time_hhmm="12:30",
+                weekdays=[0, 1, 2, 3],
+                specific_date=None,
+                sound_key="builtin:melody_bright",
+                tts_text="Öğle arası başlamıştır. Öğrencilerimize afiyet olsun.",
+                is_active=True,
+            ),
+            BellAnnouncement(
+                term_id=term_id,
+                title="Cuma Kapanış Töreni",
+                time_hhmm="16:05",
+                weekdays=[4],
+                specific_date=None,
+                sound_key="builtin:anthem_fanfare",
+                tts_text="Hafta sonu bayrak töreni için bahçede toplanıyoruz.",
+                is_active=True,
+            ),
+            BellAnnouncement(
+                term_id=term_id,
+                title="DYK Kursu Başlangıç Hatırlatma",
+                time_hhmm="08:55",
+                weekdays=[5],
+                specific_date=None,
+                sound_key="builtin:classic_chime",
+                tts_text="Destekleme ve yetiştirme kursları 5 dakika içinde başlayacaktır.",
+                is_active=True,
+            ),
+        ]
+        db.add_all(sample_anns)
+
+    existing_logs = (
+        db.execute(select(BellLog).where(BellLog.term_id == term_id))
+        .scalars()
+        .all()
+    )
+    if reset or not existing_logs:
+        if reset:
+            db.execute(delete(BellLog).where(BellLog.term_id == term_id))
+        db.add_all(
+            [
+                BellLog(
+                    term_id=term_id,
+                    event_type="student",
+                    label="1. Ders — Öğrenci Toplanma Zili",
+                    sound_key="builtin:westminster",
+                    profile_name="Pazartesi (Bayrak Törenli)",
+                    source="auto",
+                ),
+                BellLog(
+                    term_id=term_id,
+                    event_type="teacher",
+                    label="1. Ders — Öğretmen / Ders Başlangıç Zili",
+                    sound_key="builtin:classic_chime",
+                    profile_name="Pazartesi (Bayrak Törenli)",
+                    source="auto",
+                ),
+                BellLog(
+                    term_id=term_id,
+                    event_type="exit",
+                    label="1. Ders — Teneffüs / Çıkış Zili",
+                    sound_key="builtin:soft_bell",
+                    profile_name="Pazartesi (Bayrak Törenli)",
+                    source="auto",
+                ),
+            ]
+        )
+
+    db.commit()
+    return {
+        "seeded": True,
+        "term_id": term_id,
+        "days": 7,
+        "announcements": 4,
+    }
+
+
+@router.post("/seed-demo")
+def seed_bell_demo_endpoint(
+    term_id: int = Query(...),
+    reset: bool = Query(default=True),
+    db: Session = Depends(get_db),
+):
+    return seed_bell_demo_for_term(db, term_id, reset=reset)
