@@ -9,6 +9,7 @@ import {
 import { Dashboard } from "./pages/Dashboard";
 import { Definitions } from "./pages/Definitions";
 import { DutySchedule } from "./pages/DutySchedule";
+import { Leaves } from "./pages/Leaves";
 import { Timetable } from "./pages/Timetable";
 import {
   fetchHealth,
@@ -184,6 +185,8 @@ export function App() {
           selectedTerm={selectedTerm}
           selectedVersion={selectedVersion}
         />
+      ) : activeNav === "leaves" ? (
+        <Leaves selectedTerm={selectedTerm} />
       ) : (
         <div className="max-w-3xl mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
           <div className="w-11 h-11 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto">

@@ -328,3 +328,49 @@ class DutyAssignment(Base):
         Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
     )
     is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class TeacherLeave(Base):
+    __tablename__ = "leaves"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    leave_type: Mapped[str] = mapped_column(String(40), default="Rapor", nullable=False)
+    start_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    end_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    start_period: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    end_period: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Substitution(Base):
+    __tablename__ = "substitutions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    term_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("academic_terms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    leave_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("leaves.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    date: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
+    period: Mapped[int] = mapped_column(Integer, nullable=False)
+    class_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False
+    )
+    subject_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False
+    )
+    original_teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    substitute_teacher_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False
+    )
+    group_label: Mapped[str] = mapped_column(String(50), default="Tam Sınıf", nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(250), nullable=True)

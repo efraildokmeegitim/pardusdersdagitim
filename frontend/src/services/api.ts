@@ -26,6 +26,12 @@ import type {
   DutyLocation,
   DutySolveResponse,
 } from "../types/duty";
+import type {
+  DailyStatusResponse,
+  LeaveRecord,
+  LeaveType,
+  SubstitutionRecord,
+} from "../types/leaves";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -471,4 +477,61 @@ export function toggleDutyLock(
     `/api/duty/schedule/${assignmentId}/toggle-lock`,
     { method: "POST" }
   );
+}
+
+// --- Leaves & Daily Substitution ---
+export function listLeaves(termId: number): Promise<LeaveRecord[]> {
+  return request<LeaveRecord[]>(`/api/leaves?term_id=${termId}`);
+}
+
+export function createLeave(payload: {
+  term_id: number;
+  teacher_id: number;
+  leave_type: LeaveType;
+  start_date: string;
+  end_date: string;
+  start_period?: number | null;
+  end_period?: number | null;
+  notes?: string | null;
+}): Promise<LeaveRecord> {
+  return request<LeaveRecord>("/api/leaves", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteLeave(leaveId: number): Promise<void> {
+  return request<void>(`/api/leaves/${leaveId}`, { method: "DELETE" });
+}
+
+export function getDailyStatus(
+  termId: number,
+  date: string,
+  programVersionId?: number | null
+): Promise<DailyStatusResponse> {
+  const verQuery = programVersionId ? `&program_version_id=${programVersionId}` : "";
+  return request<DailyStatusResponse>(
+    `/api/daily-status?term_id=${termId}&date=${date}${verQuery}`
+  );
+}
+
+export function assignSubstitution(payload: {
+  term_id: number;
+  leave_id: number;
+  date: string;
+  period: number;
+  class_id: number;
+  subject_id: number;
+  original_teacher_id: number;
+  substitute_teacher_id: number;
+  group_label: string;
+}): Promise<SubstitutionRecord> {
+  return request<SubstitutionRecord>("/api/substitutions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteSubstitution(subId: number): Promise<void> {
+  return request<void>(`/api/substitutions/${subId}`, { method: "DELETE" });
 }
