@@ -23,9 +23,11 @@ from app.models.core import (
 from app.routers.terms import ensure_term_writable
 from app.schemas.duty import (
     DutyAssignmentDetail,
+    DutyAssignmentUpdateRequest,
     DutyCandidateRead,
     DutyLocationCreate,
     DutyLocationRead,
+    DutyLocationUpdate,
     DutyManualAssignRequest,
     DutyRotateRequest,
     DutySolveRequest,
@@ -266,6 +268,21 @@ def create_duty_location(
     return loc
 
 
+@router.put("/locations/{location_id}", response_model=DutyLocationRead)
+def update_duty_location(
+    location_id: int, payload: DutyLocationUpdate, db: Session = Depends(get_db)
+) -> DutyLocation:
+    loc = db.get(DutyLocation, location_id)
+    if not loc:
+        raise HTTPException(status_code=404, detail="Nöbet yeri bulunamadı.")
+    ensure_term_writable(db, loc.term_id)
+    for key, value in payload.model_dump().items():
+        setattr(loc, key, value)
+    db.commit()
+    db.refresh(loc)
+    return loc
+
+
 @router.delete("/locations/{location_id}", status_code=204)
 def delete_duty_location(location_id: int, db: Session = Depends(get_db)) -> None:
     loc = db.get(DutyLocation, location_id)
@@ -481,6 +498,77 @@ def clear_duty_schedule(
     res = db.execute(stmt)
     db.commit()
     return {"deleted": int(res.rowcount or 0)}
+
+
+@router.put("/schedule/{assignment_id}", response_model=DutyAssignmentDetail)
+def update_duty_assignment(
+    assignment_id: int,
+    payload: DutyAssignmentUpdateRequest,
+    db: Session = Depends(get_db),
+) -> DutyAssignmentDetail:
+    row = db.get(DutyAssignment, assignment_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Nöbet kaydı bulunamadı.")
+    ensure_term_writable(db, row.term_id)
+
+    target_day = payload.day if payload.day is not None else row.day
+    target_loc_id = payload.location_id if payload.location_id is not None else row.location_id
+    target_teacher_id = payload.teacher_id if payload.teacher_id is not None else row.teacher_id
+
+    loc = db.get(DutyLocation, target_loc_id)
+    if not loc or loc.term_id != row.term_id:
+        raise HTTPException(status_code=404, detail="Nöbet yeri bulunamadı.")
+    teacher = db.get(Teacher, target_teacher_id)
+    if not teacher or teacher.term_id != row.term_id:
+        raise HTTPException(status_code=404, detail="Öğretmen bulunamadı.")
+
+    dup = db.execute(
+        select(DutyAssignment).where(
+            DutyAssignment.id != row.id,
+            DutyAssignment.term_id == row.term_id,
+            DutyAssignment.program_version_id == row.program_version_id,
+            DutyAssignment.rotation_index == row.rotation_index,
+            DutyAssignment.day == target_day,
+            DutyAssignment.location_id == target_loc_id,
+            DutyAssignment.teacher_id == target_teacher_id,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise HTTPException(
+            status_code=400,
+            detail="Bu öğretmen zaten hedef gün ve nöbet yerine atanmış.",
+        )
+
+    if not payload.force:
+        other_same_day = db.execute(
+            select(DutyAssignment).where(
+                DutyAssignment.id != row.id,
+                DutyAssignment.term_id == row.term_id,
+                DutyAssignment.program_version_id == row.program_version_id,
+                DutyAssignment.rotation_index == row.rotation_index,
+                DutyAssignment.day == target_day,
+                DutyAssignment.teacher_id == target_teacher_id,
+            )
+        ).scalar_one_or_none()
+        if other_same_day:
+            raise HTTPException(
+                status_code=400,
+                detail="Bu öğretmenin hedef günde başka bir nöbet yerinde görevi var.",
+            )
+
+    row.day = target_day
+    row.location_id = target_loc_id
+    row.teacher_id = target_teacher_id
+    if payload.is_locked is not None:
+        row.is_locked = payload.is_locked
+
+    db.commit()
+    details = _list_duty_details(
+        db, row.term_id, row.program_version_id, row.rotation_index
+    )
+    updated = next((d for d in details if d.id == row.id), None)
+    assert updated is not None
+    return updated
 
 
 @router.delete("/schedule/{assignment_id}", status_code=204)

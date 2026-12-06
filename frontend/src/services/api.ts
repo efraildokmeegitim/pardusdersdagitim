@@ -486,6 +486,38 @@ export function deleteDutyLocation(locationId: number): Promise<void> {
   });
 }
 
+export function updateDutyLocation(
+  locationId: number,
+  payload: {
+    name: string;
+    building: string;
+    shift: DutyLocation["shift"];
+    required_teachers: number;
+    is_active?: boolean;
+  }
+): Promise<DutyLocation> {
+  return request<DutyLocation>(`/api/duty/locations/${locationId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDutyAssignment(
+  assignmentId: number,
+  payload: {
+    teacher_id?: number;
+    day?: number;
+    location_id?: number;
+    is_locked?: boolean;
+    force?: boolean;
+  }
+): Promise<DutyAssignmentDetail> {
+  return request<DutyAssignmentDetail>(`/api/duty/schedule/${assignmentId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function assignDutyManual(payload: {
   term_id: number;
   program_version_id: number;

@@ -80,3 +80,19 @@ class DutyCandidateRead(BaseModel):
     is_exempt: bool
     eligible: bool
     warning: str | None
+
+
+class DutyLocationUpdate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    building: str = Field(default="Ana Bina", min_length=1, max_length=80)
+    shift: Literal["Tam Gün", "Sabahçı", "Öğlenci"] = "Tam Gün"
+    required_teachers: int = Field(default=1, ge=1, le=10)
+    is_active: bool = True
+
+
+class DutyAssignmentUpdateRequest(BaseModel):
+    teacher_id: int | None = None
+    day: int | None = Field(default=None, ge=0, le=4)
+    location_id: int | None = None
+    is_locked: bool | None = None
+    force: bool = False

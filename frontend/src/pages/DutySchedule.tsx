@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Download,
   Lock,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -47,6 +48,8 @@ import {
   rotateDutySchedule,
   solveDutySchedule,
   toggleDutyLock,
+  updateDutyAssignment,
+  updateDutyLocation,
 } from "../services/api";
 import { WEEKDAYS_TR } from "../utils/date";
 
@@ -91,6 +94,9 @@ export function DutySchedule({
   const [locBuilding, setLocBuilding] = useState("Ana Bina");
   const [locShift, setLocShift] = useState<DutyLocation["shift"]>("Tam Gün");
   const [locReq, setLocReq] = useState(1);
+  const [editingLocationId, setEditingLocationId] = useState<number | null>(null);
+  const [editingAssignment, setEditingAssignment] =
+    useState<DutyAssignmentDetail | null>(null);
 
   const loadData = useCallback(async () => {
     if (!selectedTerm || !selectedVersion) return;
@@ -114,16 +120,45 @@ export function DutySchedule({
   const handleAddLocation = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedTerm || !locName.trim()) return;
-    await createDutyLocation({
-      term_id: selectedTerm.id,
-      name: locName.trim(),
-      building: locBuilding || "Ana Bina",
-      shift: locShift,
-      required_teachers: locReq,
-      is_active: true,
-    });
+    if (editingLocationId !== null) {
+      await updateDutyLocation(editingLocationId, {
+        name: locName.trim(),
+        building: locBuilding || "Ana Bina",
+        shift: locShift,
+        required_teachers: locReq,
+        is_active: true,
+      });
+      setBanner(`"${locName.trim()}" nöbet yeri güncellendi.`);
+      setEditingLocationId(null);
+      setShowLocationForm(false);
+    } else {
+      await createDutyLocation({
+        term_id: selectedTerm.id,
+        name: locName.trim(),
+        building: locBuilding || "Ana Bina",
+        shift: locShift,
+        required_teachers: locReq,
+        is_active: true,
+      });
+    }
     setLocName("");
     await loadData();
+  };
+
+  const handleStartEditLocation = (loc: DutyLocation) => {
+    setEditingLocationId(loc.id);
+    setLocName(loc.name);
+    setLocBuilding(loc.building || "Ana Bina");
+    setLocShift(loc.shift);
+    setLocReq(loc.required_teachers);
+    setShowLocationForm(true);
+  };
+
+  const handleCancelEditLocation = () => {
+    setEditingLocationId(null);
+    setLocName("");
+    setLocReq(1);
+    setShowLocationForm(false);
   };
 
   const handleSolve = async () => {
@@ -163,8 +198,13 @@ export function DutySchedule({
     }
   };
 
-  const openCellPicker = async (location: DutyLocation, day: number) => {
+  const openCellPicker = async (
+    location: DutyLocation,
+    day: number,
+    existingAssignment: DutyAssignmentDetail | null = null
+  ) => {
     if (readonly || !selectedTerm || !selectedVersion) return;
+    setEditingAssignment(existingAssignment);
     setPickerCell({ location, day });
     setCandidateSearch("");
     setOnlyEligible(true);
@@ -183,27 +223,84 @@ export function DutySchedule({
     }
   };
 
+  const handleChangePickerTarget = async (nextLocId: number, nextDay: number) => {
+    if (!selectedTerm || !selectedVersion) return;
+    const nextLoc = locations.find((l) => l.id === nextLocId);
+    if (!nextLoc) return;
+    setPickerCell({ location: nextLoc, day: nextDay });
+    setCandidatesLoading(true);
+    try {
+      const list = await getDutyCandidates(
+        selectedTerm.id,
+        selectedVersion.id,
+        rotationIndex,
+        nextDay,
+        nextLoc.id
+      );
+      setCandidates(list);
+    } finally {
+      setCandidatesLoading(false);
+    }
+  };
+
+  const handleSaveEditedPositionOnly = async () => {
+    if (!editingAssignment || !pickerCell) return;
+    setBusy(true);
+    try {
+      await updateDutyAssignment(editingAssignment.id, {
+        day: pickerCell.day,
+        location_id: pickerCell.location.id,
+        is_locked: true,
+        force: true,
+      });
+      setBanner(
+        `${editingAssignment.teacher_name} → ${WEEKDAYS_TR[pickerCell.day]?.label} / ${pickerCell.location.name} olarak güncellendi.`
+      );
+      setPickerCell(null);
+      setEditingAssignment(null);
+      await loadData();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Nöbet güncellenemedi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePickCandidate = async (c: DutyCandidate) => {
     if (!selectedTerm || !selectedVersion || !pickerCell) return;
     setBusy(true);
     try {
-      await assignDutyManual({
-        term_id: selectedTerm.id,
-        program_version_id: selectedVersion.id,
-        rotation_index: rotationIndex,
-        day: pickerCell.day,
-        location_id: pickerCell.location.id,
-        teacher_id: c.teacher_id,
-        is_locked: true,
-        force: !c.eligible,
-      });
+      if (editingAssignment) {
+        await updateDutyAssignment(editingAssignment.id, {
+          teacher_id: c.teacher_id,
+          day: pickerCell.day,
+          location_id: pickerCell.location.id,
+          is_locked: true,
+          force: !c.eligible,
+        });
+        setBanner(
+          `Nöbet güncellendi: ${c.full_name} — ${WEEKDAYS_TR[pickerCell.day]?.label} / ${pickerCell.location.name}.`
+        );
+      } else {
+        await assignDutyManual({
+          term_id: selectedTerm.id,
+          program_version_id: selectedVersion.id,
+          rotation_index: rotationIndex,
+          day: pickerCell.day,
+          location_id: pickerCell.location.id,
+          teacher_id: c.teacher_id,
+          is_locked: true,
+          force: !c.eligible,
+        });
+        setBanner(
+          `${c.full_name} — ${WEEKDAYS_TR[pickerCell.day]?.label} / ${pickerCell.location.name} nöbetine eklendi.`
+        );
+      }
       setPickerCell(null);
-      setBanner(
-        `${c.full_name} — ${WEEKDAYS_TR[pickerCell.day]?.label} / ${pickerCell.location.name} nöbetine eklendi.`
-      );
+      setEditingAssignment(null);
       await loadData();
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Nöbet eklenemedi.");
+      setBanner(err instanceof Error ? err.message : "Nöbet kaydedilemedi.");
     } finally {
       setBusy(false);
     }
@@ -246,14 +343,9 @@ export function DutySchedule({
     setDraggedItem(null);
     setBusy(true);
     try {
-      await deleteDutyAssignment(item.id);
-      await assignDutyManual({
-        term_id: selectedTerm.id,
-        program_version_id: selectedVersion.id,
-        rotation_index: rotationIndex,
+      await updateDutyAssignment(item.id, {
         day: targetDay,
         location_id: targetLoc.id,
-        teacher_id: item.teacher_id,
         is_locked: true,
         force: true,
       });
@@ -539,9 +631,24 @@ export function DutySchedule({
                 type="submit"
                 className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
-                Ekle
+                {editingLocationId !== null ? (
+                  <span>Güncelle</span>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4" />
+                    <span>Ekle</span>
+                  </>
+                )}
               </button>
+              {editingLocationId !== null && (
+                <button
+                  type="button"
+                  onClick={handleCancelEditLocation}
+                  className="px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium cursor-pointer"
+                >
+                  İptal
+                </button>
+              )}
             </div>
           </form>
         )}
@@ -560,16 +667,27 @@ export function DutySchedule({
                 ({loc.shift} • {loc.required_teachers} kişi)
               </span>
               {!readonly && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await deleteDutyLocation(loc.id);
-                    await loadData();
-                  }}
-                  className="text-[var(--status-err)] cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStartEditLocation(loc)}
+                    className="text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"
+                    title="Nöbet Yerini Düzenle"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteDutyLocation(loc.id);
+                      await loadData();
+                    }}
+                    className="text-[var(--status-err)] cursor-pointer"
+                    title="Nöbet Yerini Sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
               )}
             </div>
           ))}
@@ -672,7 +790,15 @@ export function DutySchedule({
                                 </div>
                               </div>
                               {!readonly && (
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => void openCellPicker(loc, day.index, item)}
+                                    className="opacity-70 hover:opacity-100 hover:text-[var(--accent)] cursor-pointer p-0.5"
+                                    title="Nöbeti Düzenle"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={async () => {
@@ -790,34 +916,87 @@ export function DutySchedule({
         )}
       </div>
 
-      {/* Akıllı Nöbetçi Seçici Modal */}
+      {/* Akıllı Nöbetçi Seçici / Düzenleyici Modal */}
       {pickerCell && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPickerCell(null)}
+          onClick={() => {
+            setPickerCell(null);
+            setEditingAssignment(null);
+          }}
         >
           <div
-            className="w-full max-w-xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+            className="w-full max-w-xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-display font-semibold">
-                  Nöbetçi Öğretmen Seç — {WEEKDAYS_TR[pickerCell.day]?.label}
+                  {editingAssignment
+                    ? `Nöbet Görevini Düzenle — ${editingAssignment.teacher_name}`
+                    : `Nöbetçi Öğretmen Seç — ${WEEKDAYS_TR[pickerCell.day]?.label}`}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {pickerCell.location.name} ({pickerCell.location.building || "Ana Bina"}) •{" "}
-                  {rotationIndex + 1}. Hafta
+                  {WEEKDAYS_TR[pickerCell.day]?.label} • {rotationIndex + 1}. Hafta
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setPickerCell(null)}
+                onClick={() => {
+                  setPickerCell(null);
+                  setEditingAssignment(null);
+                }}
                 className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {editingAssignment && (
+              <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/50 flex flex-wrap items-center gap-2">
+                <select
+                  value={pickerCell.day}
+                  onChange={(e) =>
+                    void handleChangePickerTarget(
+                      pickerCell.location.id,
+                      Number(e.target.value)
+                    )
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium"
+                >
+                  {WEEKDAYS_TR.map((d) => (
+                    <option key={d.index} value={d.index}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={pickerCell.location.id}
+                  onChange={(e) =>
+                    void handleChangePickerTarget(
+                      Number(e.target.value),
+                      pickerCell.day
+                    )
+                  }
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium"
+                >
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} ({l.building || "Ana Bina"})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSaveEditedPositionOnly()}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                >
+                  Gün / Yeri Kaydet
+                </button>
+              </div>
+            )}
 
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center gap-2.5 bg-[var(--bg-app)]/50">
               <div className="relative flex-1 min-w-[200px]">

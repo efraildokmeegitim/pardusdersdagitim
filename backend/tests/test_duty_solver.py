@@ -269,3 +269,63 @@ def test_duty_manual_assign_candidates_and_clear(client: TestClient) -> None:
     # 5. Tekil silme
     del_res = client.delete(f"/api/duty/schedule/{created['id']}")
     assert del_res.status_code == 204
+
+
+
+def test_duty_edit_location_and_assignment(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    versions = client.get(f"/api/terms/{term['id']}/versions").json()
+    ver_id = versions[0]["id"]
+    locs = client.get(f"/api/duty/locations?term_id={term['id']}").json()
+    teachers = client.get(f"/api/teachers?term_id={term['id']}").json()
+    loc1_id = locs[0]["id"]
+    loc2_id = locs[1]["id"]
+    t1_id = teachers[0]["id"]
+    t2_id = teachers[1]["id"]
+
+    # 1. Nöbet yerini yerinde güncelle
+    upd_loc = client.put(
+        f"/api/duty/locations/{loc1_id}",
+        json={
+            "name": "Güncellenmiş Zemin Kat",
+            "building": "Ana Bina",
+            "shift": "Tam Gün",
+            "required_teachers": 2,
+            "is_active": True,
+        },
+    )
+    assert upd_loc.status_code == 200
+    assert upd_loc.json()["name"] == "Güncellenmiş Zemin Kat"
+    assert upd_loc.json()["required_teachers"] == 2
+
+    # 2. Nöbet ata ve yerinde düzenle (gün, yer ve öğretmen değiştir)
+    created = client.post(
+        "/api/duty/schedule/assign",
+        json={
+            "term_id": term["id"],
+            "program_version_id": ver_id,
+            "rotation_index": 0,
+            "day": 0,
+            "location_id": loc1_id,
+            "teacher_id": t1_id,
+            "is_locked": True,
+            "force": True,
+        },
+    ).json()
+
+    upd_assign = client.put(
+        f"/api/duty/schedule/{created['id']}",
+        json={
+            "day": 2,
+            "location_id": loc2_id,
+            "teacher_id": t2_id,
+            "is_locked": True,
+            "force": True,
+        },
+    )
+    assert upd_assign.status_code == 200
+    body = upd_assign.json()
+    assert body["id"] == created["id"]
+    assert body["day"] == 2
+    assert body["location_id"] == loc2_id
+    assert body["teacher_id"] == t2_id
