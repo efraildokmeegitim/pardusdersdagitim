@@ -1,11 +1,20 @@
+export type ExamCommissionType =
+  | "Sorumluluk Sınavı"
+  | "MTAL Beceri Sınavı"
+  | "Kalfalık / Ustalık Sınavı"
+  | "Tek Ders / Yükseltme Sınavı"
+  | "MEB Merkezi Sınav (LGS/İOKBS)"
+  | "Diğer Sınav Görevi";
+
 export interface ExamCommission {
   id: number;
   term_id: number;
   teacher_id: number;
   teacher_name: string;
   exam_date: string;
-  exam_type: "Sorumluluk Sınavı" | "MTAL Beceri Sınavı";
+  exam_type: ExamCommissionType;
   exam_name: string;
+  role: string;
   hours: number;
 }
 

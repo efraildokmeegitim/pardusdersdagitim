@@ -389,6 +389,7 @@ class ExamCommission(Base):
     exam_date: Mapped[str] = mapped_column(String(10), nullable=False)
     exam_type: Mapped[str] = mapped_column(String(60), default="Sorumluluk Sınavı", nullable=False)
     exam_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    role: Mapped[str] = mapped_column(String(40), default="Komisyon Üyesi", nullable=False)
     hours: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
 
 

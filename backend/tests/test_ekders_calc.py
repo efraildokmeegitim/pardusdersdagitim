@@ -202,3 +202,67 @@ def test_ekders_api_calculate_and_override(client: TestClient) -> None:
     assert ovr.status_code == 200
     assert ovr.json()["egzersiz"] == 6
     assert ovr.json()["manual_overrides"]["egzersiz"] == 6
+
+
+def test_bulk_responsibility_and_kelebek_sync_to_ekders(client: TestClient) -> None:
+    term = client.post("/api/terms/seed-demo").json()
+    teachers = client.get(f"/api/teachers?term_id={term['id']}").json()
+    t1, t2 = teachers[0], teachers[1]
+
+    # Toplu Sorumluluk Sınavı Komisyonu (2 öğretmene 5'er saat)
+    bulk = client.post(
+        "/api/ekders/commissions/bulk",
+        json={
+            "term_id": term["id"],
+            "teacher_ids": [t1["id"], t2["id"]],
+            "exam_date": "2026-11-18",
+            "exam_type": "Sorumluluk Sınavı",
+            "exam_name": "11. Sınıf Edebiyat Sorumluluk",
+            "role": "Komisyon Üyesi",
+            "hours": 5,
+        },
+    )
+    assert bulk.status_code == 201
+    assert len(bulk.json()) == 2
+
+    # Kelebek sınav oluştur, gözetmen dağıt ve ek derse aktar
+    exam = client.post(
+        "/api/exams",
+        json={
+            "term_id": term["id"],
+            "name": "Ortak Sınav",
+            "exam_date": "2026-11-25",
+            "period": 2,
+        },
+    ).json()
+    assert client.post(f"/api/exams/{exam['id']}/seed-sample-students").status_code == 200
+    assert (
+        client.post(
+            f"/api/exams/{exam['id']}/rooms",
+            json={"room_name": "Salon 1", "rows": 5, "cols": 8, "capacity": 40},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/exams/{exam['id']}/generate", json={"proctors_per_room": 1}
+        ).status_code
+        == 200
+    )
+
+    sync1 = client.post(f"/api/exams/{exam['id']}/sync-to-ekders?hours=5")
+    assert sync1.status_code == 200
+    assert sync1.json()["synced"] == 1
+
+    # İkinci kez aktarımda çift kayıt olmamalı
+    sync2 = client.post(f"/api/exams/{exam['id']}/sync-to-ekders?hours=5")
+    assert sync2.status_code == 200
+    assert sync2.json()["synced"] == 0
+    assert sync2.json()["skipped"] == 1
+
+    calc = client.post(
+        "/api/ekders/calculate",
+        json={"term_id": term["id"], "year": 2026, "month": 11},
+    ).json()
+    row_t1 = next(r for r in calc if r["teacher_id"] == t1["id"])
+    assert row_t1["sinav_gorevi"] >= 5

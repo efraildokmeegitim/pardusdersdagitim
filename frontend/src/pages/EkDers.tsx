@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Calculator, Download, Plus, Trash2 } from "lucide-react";
 import type { AcademicTerm, Teacher } from "../types/definitions";
-import type { EkDersMonthly, ExamCommission } from "../types/ekders";
+import type {
+  EkDersMonthly,
+  ExamCommission,
+  ExamCommissionType,
+} from "../types/ekders";
 import {
   calculateMonthlyEkDers,
-  createExamCommission,
+  createBulkExamCommissions,
   deleteExamCommission,
   getMonthlyEkDers,
   getReportUrl,
@@ -59,12 +63,11 @@ export function EkDers({ selectedTerm }: EkDersProps) {
   const [commissions, setCommissions] = useState<ExamCommission[]>([]);
   const [busy, setBusy] = useState(false);
 
-  // Sınav komisyonu ekleme
-  const [commTeacherId, setCommTeacherId] = useState<number | "">("");
+  // Sınav komisyonu ekleme (çoklu öğretmen)
+  const [commTeacherIds, setCommTeacherIds] = useState<number[]>([]);
   const [commDate, setCommDate] = useState("2026-11-20");
-  const [commType, setCommType] = useState<ExamCommission["exam_type"]>(
-    "MTAL Beceri Sınavı"
-  );
+  const [commType, setCommType] = useState<ExamCommissionType>("Sorumluluk Sınavı");
+  const [commRole, setCommRole] = useState("Komisyon Üyesi");
   const [commName, setCommName] = useState("");
   const [commHours, setCommHours] = useState(5);
 
@@ -97,16 +100,18 @@ export function EkDers({ selectedTerm }: EkDersProps) {
 
   const handleAddCommission = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedTerm || !commTeacherId || !commName.trim()) return;
-    await createExamCommission({
+    if (!selectedTerm || commTeacherIds.length === 0 || !commName.trim()) return;
+    await createBulkExamCommissions({
       term_id: selectedTerm.id,
-      teacher_id: Number(commTeacherId),
+      teacher_ids: commTeacherIds,
       exam_date: commDate,
       exam_type: commType,
       exam_name: commName.trim(),
+      role: commRole,
       hours: commHours,
     });
     setCommName("");
+    setCommTeacherIds([]);
     await loadData();
   };
 
@@ -229,70 +234,108 @@ export function EkDers({ selectedTerm }: EkDersProps) {
         </div>
       </div>
 
-      {/* Sorumluluk ve MTAL Beceri Sınavı Komisyonları */}
+      {/* Sorumluluk, Beceri ve Diğer Sınav Görevleri */}
       <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
         <h2 className="text-sm font-display font-semibold">
-          Sorumluluk ve MTAL Beceri Sınavı Komisyon Görevleri
+          Sorumluluk Sınavları, MTAL Beceri ve Diğer Sınav Görevleri
         </h2>
         {!readonly && (
-          <form
-            onSubmit={handleAddCommission}
-            className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end"
-          >
-            <select
-              required
-              value={commTeacherId}
-              onChange={(e) => setCommTeacherId(Number(e.target.value))}
-              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
-            >
-              <option value="">Öğretmen Seçin...</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.full_name}
+          <form onSubmit={handleAddCommission} className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
+              <select
+                value={commType}
+                onChange={(e) =>
+                  setCommType(e.target.value as ExamCommissionType)
+                }
+                className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
+              >
+                <option value="Sorumluluk Sınavı">Sorumluluk Sınavı</option>
+                <option value="MTAL Beceri Sınavı">MTAL Beceri Sınavı</option>
+                <option value="Kalfalık / Ustalık Sınavı">
+                  Kalfalık / Ustalık Sınavı
                 </option>
-              ))}
-            </select>
-            <select
-              value={commType}
-              onChange={(e) =>
-                setCommType(e.target.value as ExamCommission["exam_type"])
-              }
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
-            >
-              <option value="MTAL Beceri Sınavı">MTAL Beceri Sınavı</option>
-              <option value="Sorumluluk Sınavı">Sorumluluk Sınavı</option>
-            </select>
-            <input
-              type="text"
-              required
-              placeholder="Sınav Adı"
-              value={commName}
-              onChange={(e) => setCommName(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
-            />
-            <input
-              type="date"
-              required
-              value={commDate}
-              onChange={(e) => setCommDate(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
-            />
-            <div className="flex gap-1.5">
+                <option value="Tek Ders / Yükseltme Sınavı">
+                  Tek Ders / Yükseltme Sınavı
+                </option>
+                <option value="MEB Merkezi Sınav (LGS/İOKBS)">
+                  MEB Merkezi Sınav (LGS/İOKBS)
+                </option>
+                <option value="Diğer Sınav Görevi">Diğer Sınav Görevi</option>
+              </select>
               <input
-                type="number"
-                min={1}
-                max={20}
-                value={commHours}
-                onChange={(e) => setCommHours(Number(e.target.value))}
-                className="w-16 px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
-                title="Saat"
+                type="text"
+                required
+                placeholder="Sınav Adı (Örn: 10. Sınıf Matematik Sorumluluk)"
+                value={commName}
+                onChange={(e) => setCommName(e.target.value)}
+                className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
               />
+              <select
+                value={commRole}
+                onChange={(e) => setCommRole(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
+              >
+                <option value="Komisyon Üyesi">Komisyon Üyesi</option>
+                <option value="Komisyon Başkanı">Komisyon Başkanı</option>
+                <option value="Gözetmen">Gözetmen</option>
+                <option value="Salon Başkanı">Salon Başkanı</option>
+              </select>
+              <div className="flex gap-1.5">
+                <input
+                  type="date"
+                  required
+                  value={commDate}
+                  onChange={(e) => setCommDate(e.target.value)}
+                  className="flex-1 px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={commHours}
+                  onChange={(e) => setCommHours(Number(e.target.value))}
+                  className="w-14 px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs tabular-nums"
+                  title="Ek Ders Saati"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[var(--text-secondary)] mr-1">
+                Görevli Öğretmenler (Çoklu Seçim):
+              </span>
+              {teachers
+                .filter((t) => t.is_active)
+                .map((t) => {
+                  const selected = commTeacherIds.includes(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() =>
+                        setCommTeacherIds((prev) =>
+                          prev.includes(t.id)
+                            ? prev.filter((x) => x !== t.id)
+                            : [...prev, t.id]
+                        )
+                      }
+                      className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
+                        selected
+                          ? "bg-[var(--accent)] text-white border-[var(--accent)]"
+                          : "bg-[var(--bg-app)] border-[var(--border-subtle)]"
+                      }`}
+                    >
+                      {t.full_name}
+                    </button>
+                  );
+                })}
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs cursor-pointer"
+                disabled={commTeacherIds.length === 0}
+                className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs cursor-pointer disabled:opacity-40"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Ekle
+                Seçili Öğretmenlere Ekle ({commTeacherIds.length})
               </button>
             </div>
           </form>
@@ -305,8 +348,8 @@ export function EkDers({ selectedTerm }: EkDersProps) {
                 className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] text-xs"
               >
                 <span>
-                  <strong>{c.teacher_name}</strong> • {c.exam_name} (
-                  {formatDateTr(c.exam_date)}) — {c.hours}s
+                  <strong>{c.teacher_name}</strong> • {c.exam_type} ({c.role})
+                  — {c.exam_name} ({formatDateTr(c.exam_date)}) — {c.hours}s
                 </span>
                 {!readonly && (
                   <button

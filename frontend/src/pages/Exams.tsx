@@ -12,6 +12,7 @@ import {
   importExamStudents,
   listExams,
   seedSampleExamStudents,
+  syncExamProctorsToEkDers,
 } from "../services/api";
 import { formatDateTr } from "../utils/date";
 
@@ -238,6 +239,21 @@ export function Exams({ selectedTerm }: ExamsProps) {
                   >
                     <Play className="w-3.5 h-3.5" />
                     Kelebek & Gözetmen Dağıt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await syncExamProctorsToEkDers(
+                        selectedExamId,
+                        5
+                      );
+                      setMsg(
+                        `Ek derse aktarıldı: ${res.synced} gözetmen eklendi, ${res.skipped} zaten mevcuttu.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium cursor-pointer"
+                  >
+                    Gözetmenleri Ek Derse Aktar (5s)
                   </button>
                   <button
                     type="button"

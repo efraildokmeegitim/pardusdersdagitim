@@ -40,6 +40,7 @@ from app.schemas.ekders import (
     EkDersCalculateRequest,
     EkDersMonthlyRead,
     EkDersOverrideRequest,
+    ExamCommissionBulkCreate,
     ExamCommissionCreate,
     ExamCommissionRead,
 )
@@ -110,6 +111,7 @@ def list_commissions(
             exam_date=r.exam_date,
             exam_type=r.exam_type,
             exam_name=r.exam_name,
+            role=r.role,
             hours=r.hours,
         )
         for r in rows
@@ -136,8 +138,60 @@ def create_commission(
         exam_date=obj.exam_date,
         exam_type=obj.exam_type,
         exam_name=obj.exam_name,
+        role=obj.role,
         hours=obj.hours,
     )
+
+
+@router.post("/commissions/bulk", response_model=list[ExamCommissionRead], status_code=201)
+def create_commissions_bulk(
+    payload: ExamCommissionBulkCreate, db: Session = Depends(get_db)
+) -> list[ExamCommissionRead]:
+    ensure_term_writable(db, payload.term_id)
+    teachers = {
+        t.id: t
+        for t in db.execute(select(Teacher).where(Teacher.term_id == payload.term_id))
+        .scalars()
+        .all()
+    }
+    created: list[ExamCommissionRead] = []
+    for tid in payload.teacher_ids:
+        t = teachers.get(tid)
+        if not t:
+            continue
+        obj = ExamCommission(
+            term_id=payload.term_id,
+            teacher_id=tid,
+            exam_date=payload.exam_date,
+            exam_type=payload.exam_type,
+            exam_name=payload.exam_name,
+            role=payload.role,
+            hours=payload.hours,
+        )
+        db.add(obj)
+        db.flush()
+        created.append(
+            ExamCommissionRead(
+                id=obj.id,
+                term_id=obj.term_id,
+                teacher_id=obj.teacher_id,
+                teacher_name=t.full_name,
+                exam_date=obj.exam_date,
+                exam_type=obj.exam_type,
+                exam_name=obj.exam_name,
+                role=obj.role,
+                hours=obj.hours,
+            )
+        )
+
+    record_audit(
+        db,
+        action="SINAV_KOMISYONU_TOPLU_EKLE",
+        entity_type="exam_commission",
+        new_value=f"{payload.exam_type}: {payload.exam_name} ({len(created)} öğretmen, {payload.hours}s)",
+    )
+    db.commit()
+    return created
 
 
 @router.delete("/commissions/{comm_id}", status_code=204)

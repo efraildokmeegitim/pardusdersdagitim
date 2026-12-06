@@ -2,12 +2,33 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+ExamCommissionType = Literal[
+    "Sorumluluk Sınavı",
+    "MTAL Beceri Sınavı",
+    "Kalfalık / Ustalık Sınavı",
+    "Tek Ders / Yükseltme Sınavı",
+    "MEB Merkezi Sınav (LGS/İOKBS)",
+    "Diğer Sınav Görevi",
+]
+
+
 class ExamCommissionCreate(BaseModel):
     term_id: int
     teacher_id: int
     exam_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    exam_type: Literal["Sorumluluk Sınavı", "MTAL Beceri Sınavı"] = "Sorumluluk Sınavı"
+    exam_type: ExamCommissionType = "Sorumluluk Sınavı"
     exam_name: str = Field(..., min_length=2, max_length=150)
+    role: str = Field(default="Komisyon Üyesi", min_length=2, max_length=40)
+    hours: int = Field(default=5, ge=1, le=20)
+
+
+class ExamCommissionBulkCreate(BaseModel):
+    term_id: int
+    teacher_ids: list[int] = Field(..., min_length=1)
+    exam_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    exam_type: ExamCommissionType = "Sorumluluk Sınavı"
+    exam_name: str = Field(..., min_length=2, max_length=150)
+    role: str = Field(default="Komisyon Üyesi", min_length=2, max_length=40)
     hours: int = Field(default=5, ge=1, le=20)
 
 
@@ -21,6 +42,7 @@ class ExamCommissionRead(BaseModel):
     exam_date: str
     exam_type: str
     exam_name: str
+    role: str
     hours: int
 
 

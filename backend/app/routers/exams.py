@@ -19,6 +19,7 @@ from app.exporters.pdf_exporter import build_exam_room_lists_pdf
 from app.models.core import (
     Assignment,
     Exam,
+    ExamCommission,
     ExamProctor,
     ExamRoom,
     ExamSeating,
@@ -29,6 +30,7 @@ from app.models.core import (
     TimetableSlot,
 )
 from app.routers.terms import ensure_term_writable
+from app.services.audit import record_audit
 from app.schemas.exams import (
     ExamCreate,
     ExamDetailResponse,
@@ -449,3 +451,70 @@ def export_exam_pdf(exam_id: int, db: Session = Depends(get_db)) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="kelebek_sinav_listeleri.pdf"'},
     )
+
+
+@router.post("/{exam_id}/sync-to-ekders")
+def sync_exam_proctors_to_ekders(
+    exam_id: int,
+    hours: int = Query(default=5, ge=1, le=20),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Kelebek sınav gözetmenlerini çift kayıt oluşturmadan ek ders sınav görevlerine aktarır."""
+    exam = db.get(Exam, exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Sınav bulunamadı.")
+    ensure_term_writable(db, exam.term_id)
+
+    proctors = (
+        db.execute(select(ExamProctor).where(ExamProctor.exam_id == exam.id))
+        .scalars()
+        .all()
+    )
+    if not proctors:
+        raise HTTPException(
+            status_code=400, detail="Bu sınav için henüz gözetmen atanmamış."
+        )
+
+    existing_teacher_ids = {
+        c.teacher_id
+        for c in db.execute(
+            select(ExamCommission).where(
+                ExamCommission.term_id == exam.term_id,
+                ExamCommission.exam_date == exam.exam_date,
+                ExamCommission.exam_name == exam.name,
+            )
+        )
+        .scalars()
+        .all()
+    }
+
+    synced = 0
+    skipped = 0
+    for pr in proctors:
+        if pr.teacher_id in existing_teacher_ids:
+            skipped += 1
+            continue
+        db.add(
+            ExamCommission(
+                term_id=exam.term_id,
+                teacher_id=pr.teacher_id,
+                exam_date=exam.exam_date,
+                exam_type="Diğer Sınav Görevi",
+                exam_name=exam.name,
+                role=pr.role,
+                hours=hours,
+            )
+        )
+        existing_teacher_ids.add(pr.teacher_id)
+        synced += 1
+
+    if synced > 0:
+        record_audit(
+            db,
+            action="KELEBEK_EKDERS_AKTAR",
+            entity_type="exam",
+            entity_id=exam.id,
+            new_value=f"{exam.name}: {synced} gözetmen ({hours}s)",
+        )
+    db.commit()
+    return {"synced": synced, "skipped": skipped}

@@ -49,10 +49,21 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Tüm veritabanı tablolarını oluşturur."""
+    """Tüm veritabanı tablolarını oluşturur ve hafif şema güncellemelerini uygular."""
     import app.models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        cols = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(exam_commissions)")).fetchall()
+        ]
+        if cols and "role" not in cols:
+            conn.execute(
+                text(
+                    "ALTER TABLE exam_commissions ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'Komisyon Üyesi'"
+                )
+            )
 
 
 def check_db_status() -> dict[str, object]:

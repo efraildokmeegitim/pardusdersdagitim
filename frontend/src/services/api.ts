@@ -32,7 +32,11 @@ import type {
   LeaveType,
   SubstitutionRecord,
 } from "../types/leaves";
-import type { EkDersMonthly, ExamCommission } from "../types/ekders";
+import type {
+  EkDersMonthly,
+  ExamCommission,
+  ExamCommissionType,
+} from "../types/ekders";
 import type {
   ExamDetailResponse,
   ExamGenerateResponse,
@@ -565,11 +569,27 @@ export function createExamCommission(payload: {
   term_id: number;
   teacher_id: number;
   exam_date: string;
-  exam_type: "Sorumluluk Sınavı" | "MTAL Beceri Sınavı";
+  exam_type: ExamCommissionType;
   exam_name: string;
+  role?: string;
   hours: number;
 }): Promise<ExamCommission> {
   return request<ExamCommission>("/api/ekders/commissions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createBulkExamCommissions(payload: {
+  term_id: number;
+  teacher_ids: number[];
+  exam_date: string;
+  exam_type: ExamCommissionType;
+  exam_name: string;
+  role: string;
+  hours: number;
+}): Promise<ExamCommission[]> {
+  return request<ExamCommission[]>("/api/ekders/commissions/bulk", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -714,6 +734,16 @@ export function generateExamPlan(
 
 export function getExamDetail(examId: number): Promise<ExamDetailResponse> {
   return request<ExamDetailResponse>(`/api/exams/${examId}/detail`);
+}
+
+export function syncExamProctorsToEkDers(
+  examId: number,
+  hours = 5
+): Promise<{ synced: number; skipped: number }> {
+  return request<{ synced: number; skipped: number }>(
+    `/api/exams/${examId}/sync-to-ekders?hours=${hours}`,
+    { method: "POST" }
+  );
 }
 
 // --- MTAL İBE ---
